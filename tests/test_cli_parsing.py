@@ -1,5 +1,7 @@
 """CLI: ticket code parsing and menu input handling."""
 
+from datetime import datetime
+
 import pytest
 
 from helpdesk.cli.menu import ConsoleMenu, _read_menu_choice, parse_ticket_code
@@ -50,6 +52,33 @@ def test_menu_unknown_choice_is_handled(monkeypatch, capsys):
     ConsoleMenu(service=None, assignment_service=None).run()
     output = capsys.readouterr().out
     assert "Unknown option." in output
+
+
+def test_list_shows_deadline_and_dash_for_missing(monkeypatch, capsys, service):
+    service.create_ticket(
+        title="Has a deadline",
+        description="Ticket with a deadline for the list test.",
+        category="TECHNICAL",
+        component="email",
+        deadline=datetime(2030, 12, 6, 12, 0),
+    )
+    service.create_ticket(
+        title="No deadline",
+        description="Ticket without a deadline for the list test.",
+        category="ACCOUNT",
+        affected_account="student",
+    )
+    choices = iter(["2", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+
+    ConsoleMenu(service, assignment_service=None).run()
+
+    lines = capsys.readouterr().out.splitlines()
+    assert any("DEADLINE" in line and "TITLE" in line for line in lines)
+    with_deadline = next(line for line in lines if "Has a deadline" in line)
+    without_deadline = next(line for line in lines if "No deadline" in line)
+    assert "2030-12-06 12:00" in with_deadline
+    assert " - " in without_deadline
 
 
 def _ticket_for_assignment(service):

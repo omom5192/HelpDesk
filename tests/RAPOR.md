@@ -41,7 +41,7 @@ Başta birkaç şeyi atlamıştık, sonradan düzelttik:
 
 ## Testler
 
-`pytest` ile son durum: **207 geçti, 7 test atlandı**. Atlananlar bilinçli:
+`pytest` ile son durum: **208 geçti, 7 test atlandı**. Atlananlar bilinçli:
 durum matrisinde geçişin serbest olduğu hücreler, orada hata mesajı test
 edilemediği için atlanıyor.
 

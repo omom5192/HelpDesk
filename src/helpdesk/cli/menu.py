@@ -106,11 +106,21 @@ class ConsoleMenu:
         if not tickets:
             print("No tickets yet.")
             return
-        print(f"{'ID':<8} {'STATUS':<12} {'PRIORITY':<9} CATEGORY   TITLE")
+        print(
+            f"{'ID':<10} {'STATUS':<12} {'PRIORITY':<9} {'CATEGORY':<10} "
+            f"{'DEADLINE':<16} TITLE"
+        )
         for ticket in tickets:
+            code = f"HD-{ticket.id:04d}"
+            deadline = (
+                ticket.deadline.strftime("%Y-%m-%d %H:%M")
+                if ticket.deadline is not None
+                else "-"
+            )
             print(
-                f"HD-{ticket.id:04d}   {ticket.status_code:<12} "
-                f"{ticket.priority:<9} {ticket.category:<10} {ticket.title[:40]}"
+                f"{code:<10} {ticket.status_code:<12} "
+                f"{ticket.priority:<9} {ticket.category:<10} "
+                f"{deadline:<16} {ticket.title[:40]}"
             )
 
     def _handle_view(self) -> None:

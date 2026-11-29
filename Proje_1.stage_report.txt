@@ -97,7 +97,7 @@ test edilmesini sağlar.
 
 Sistemin doğruluğu pytest çerçevesiyle kapsamlı biçimde doğrulanmıştır:
 
-* Test Sonuçları: Toplam 207 test başarıyla geçti; 7 test bilinçli olarak atlandı 
+* Test Sonuçları: Toplam 208 test başarıyla geçti; 7 test bilinçli olarak atlandı 
   (atlanan testler, 4×4 durum matrisinde geçişe izin verilen hücrelerde hata mesajı üretilmemesini temsil eder).
 
 * Test Kapsamı: Her test kendi izole geçici SQLite veritabanında çalışır. Birim testlerinin yanı sıra, 

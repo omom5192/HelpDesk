@@ -249,7 +249,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **207 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **208 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
