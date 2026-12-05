@@ -63,6 +63,13 @@ class AssignmentService:
             raise TypeError("strategy must implement AssignmentStrategy")
         self._strategy = strategy
 
+    def ensure_assignable(self, ticket_id: int) -> "Ticket":
+        """Load a ticket and enforce BR-7 before the UI offers choices."""
+        ticket = self._tickets.get(ticket_id)
+        if ticket.status_code not in _ASSIGNABLE_STATES:
+            raise DomainError(f"Cannot assign a {ticket.status_code} ticket.")
+        return ticket
+
     def candidate_overview(self) -> list[tuple[int, str, int]]:
         """(id, name, open workload) for the CLI/demos."""
         return [
@@ -75,13 +82,7 @@ class AssignmentService:
         ]
 
     def assign(self, ticket_id: int, staff_id: int | None = None) -> "Ticket":
-        ticket = self._tickets.get(ticket_id)
-
-        if ticket.status_code not in _ASSIGNABLE_STATES:
-            raise DomainError(
-                f"Ticket status is {ticket.status_code}; BR-7 allows assignment "
-                f"only in {', '.join(_ASSIGNABLE_STATES)}."
-            )
+        ticket = self.ensure_assignable(ticket_id)
 
         if staff_id is None:  # AUTO - fire through the Strategy
             staff = self._staff.list_all()
