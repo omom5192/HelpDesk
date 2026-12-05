@@ -89,7 +89,7 @@ Then try the rest:
 [5] -> HD-0012 -> AUTO     -> Assigned HD-0012 -> staff #5.
 [5] -> HD-0013 -> 2        -> Assigned HD-0013 -> staff #2.
 [5] -> HD-0014 -> abc      -> Not a staff id: 'abc' - nothing changed.
-[5] -> HD-0009            -> BR-7: only OPEN or IN_PROGRESS tickets can be assigned.
+[5] -> HD-0009            -> Cannot assign a RESOLVED ticket.
 [6]             -> workloads, two free staff get picked first by AUTO
 ```
 
@@ -229,7 +229,7 @@ frozen at `FAKE_NOW = 2026-11-02 09:00Z`.
 | BR-4 | Priority order: CRITICAL > HIGH > MEDIUM > LOW, oldest first |
 | BR-5 | Deadline order: earliest first, no-deadline tickets last |
 | BR-6 | TECHNICAL needs a component, ACCOUNT an account, HARDWARE a tag and location |
-| BR-7 | Only OPEN or IN_PROGRESS tickets can be assigned |
+| BR-7 | Only OPEN or IN_PROGRESS tickets can be assigned; RESOLVED raises DomainError("Cannot assign a RESOLVED ticket.") |
 | BR-8 | AUTO assignment picks the fewest OPEN+IN_PROGRESS tickets |
 | BR-9 | Uppercase category/priority/status tokens everywhere, enforced by validators and CHECKs |
 | FR-10 | Ordering strategy can be changed while the app is running |
@@ -249,7 +249,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **208 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **216 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -291,4 +291,5 @@ Also the temporary-database test fixture.
 
 **M3 - wiring and finishing.** The decorator stack, the CLI expanded to options
 1-7, the seed, hardening (indexes, datetime edge cases, `updated_at` default),
-CI and the integration tests.
+CI, integration tests, BR-7 enforcement (`ensure_assignable` and
+`Cannot assign a RESOLVED ticket.`) and documentation updates (`216 passed, 7 skipped`).
