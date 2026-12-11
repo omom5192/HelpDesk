@@ -1,0 +1,89 @@
+﻿HELPDESK - ASAMA 2 RAPORU (M3)
+===============================
+
+1. GENEL BAKIS VE PROJE_1 DURUMU
+--------------------------------
+Bu rapor, HelpDesk Destek Talebi Yonetim Sistemi projesinin ikinci asama
+(Stage 2 / M3) calismalarini ozetler. Proje_1.stage_report.txt dosyasi
+ilk asamadaki ozgun/geri yuklenmis haliyle korunmus ve degistirilmemistir;
+bu belge sonraki gelistirmeleri kapsamaktadir.
+
+2. CLI LISTESINDE DEADLINE SUTUNU
+--------------------------------
+Komut satirina (CLI) sunulan destek talebi listesine DEADLINE sutunu
+eklenerek taleplerin son teslim tarihleri gorunur hale getirilmistir.
+
+3. TKINTER GRAFIK ARAYUZU (GUI) VE GIRIS NOKTASI
+----------------------------------------------
+Tkinter tabanli masaustu arayuzu asagidaki bilesenlerle gelistirilmistir:
+- Talep tablosu (table) ve ayrinti paneli (detail panel)
+- Arama (search) ozelligi
+- Yeni Talep (New Ticket), Atama (Assign) ve Is Yukleri (Workloads) akislari
+- Kategoriye duyarli dinamik form (category-aware dynamic form)
+- Oncelik / Son Tarih (Priority / Deadline) siralama secenegi
+
+Arayuz giris noktasi olarak python -m helpdesk.gui.app ve paket kurulumu
+(pip install -e .) sonrasinda helpdesk-gui komutu desteklenmektedir.
+Konsol menusu (CLI) kullanilmaya devam etmektedir.
+
+4. MIMARI, BAGIMLILIKLAR VE GORSEL TEMA
+--------------------------------------
+- Bilesim koku (composition root) ve ApplicationServices yapisi ile servis
+  katmani ve arayuz arasindaki baglantilar duzenlenmistir.
+- Ozel Canvas tabanli tema uygulanmis ve ek bir harici kutuphane
+  bagimliligi eklenmemistir.
+- Koyu baslikta "HelpDesk" basligi ve "Ticket Management System" alt basligi,
+  mavi vurgu cizgisi, sagda ozet etiketi ve "OPEN + IN PROGRESS" alt etiketi
+  yer alir.
+- Ana icerik iki yuvarlatilmis karttan olusur: solda bilet tablosu ve arama,
+  sagda durum etiketi, meta izgara, aciklama ve yasam dongusu butonlari.
+- Arac cubugu yuvarlatilmis "+ New ticket", Assign, Workloads ve Refresh
+  butonlarini kullanir; tablo basligi koyu, satirlar oncelik renkleriyle
+  ayrilir.
+- Yeni Ticket, Assign ve Workloads pencereleri ayni beyaz kart, ince kenar,
+  mavi odak ve yuvarlatilmis buton dilini kullanir.
+- Arayuz ince sunum katmani olarak korunmus; SQL sorgulari veya is kurallari
+  arayuze tasinmamistir.
+
+5. BR-7 KURALI VE ON KONTROL (ENSURE_ASSIGNABLE)
+-----------------------------------------------
+- BR-7 is kurali AssignmentService icinde tutulmaya devam etmistir.
+- Atanabilir durumlar _ASSIGNABLE_STATES kapsaminda yalnizca OPEN ve
+  IN_PROGRESS ile sinirlandirilmistir.
+- ensure_assignable(ticket_id) metodu bilet durumunu arayuz secenekleri
+  aciklanmadan ve assign() islemi calismadan once kontrol eder.
+- RESOLVED durumdaki talepler icin kullaniciya gosterilen kisa hata mesaji:
+  Cannot assign a RESOLVED ticket.
+- Atama islemi (is yuku / strateji mantigi) yalnizca kontrol basarili
+  olduktan sonra gerceklesir. GUI tarafinda open_assign() icinde
+  ensure_assignable cagrilir ve HelpDeskError yakalanarak hata
+  penceresi acilir; RESOLVED veya CLOSED biletlerde atama penceresi acilmaz.
+
+6. TASARIM KALIPLARININ KULLANIMI
+--------------------------------
+Projede bes tasarim kalibi aktif olarak kullanilmaya devam etmektedir:
+- Factory Method: Kategoriye gore destek talebi olusturma yapisi.
+- State: OPEN, IN_PROGRESS, RESOLVED ve CLOSED yasam dongusu durumlari.
+- Strategy: Atama is yuku ve siralama (Priority / Deadline) stratejileri.
+- Observer: Sistem olaylarinin yayinlanmasi ve dinlenmesi.
+- Decorator: Bildirim gozlemcisini loglama ve acil durum davranislariyla
+  sarmalama.
+
+7. TEST SONUCLARI VE DOGRULAMA
+-------------------------------
+Tum test paketinin calistirilmasi sonucunda elde edilen nihai durum:
+216 passed, 7 skipped
+
+8. CALISTIRMA KOMUTLARI VE GELECEK CALISMALAR
+--------------------------------------------
+Testleri calistirmak icin:
+.\.venv\Scripts\python.exe -m pytest -q
+
+Arayuzu calistirmak icin:
+python -m helpdesk.gui.app
+veya (pip install -e . sonrasinda):
+helpdesk-gui
+
+Gelecek calismalarda arayuz kullanilabilirliginin daha da iyilestirilmesi,
+entegrasyon test kapsamini genisletme ve raporlama/dokumantasyon
+guncellemelerinin surdurulmesi hedeflenmektedir.

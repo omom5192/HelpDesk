@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime
 
+import pytest
+
 from helpdesk.database.database import Database
 from helpdesk.models.exceptions import DomainError
 from helpdesk.patterns.decorator.notification_decorators import (
@@ -111,12 +113,21 @@ def test_assignment_is_refused_for_resolved_tickets(service, assignment, staff_r
         category="TECHNICAL", component="email",
     )
     service.transition(ticket.id, "RESOLVED", note="Fixed before assignment")
-    try:
+    with pytest.raises(DomainError) as exc_info:
         assignment.assign(ticket.id, member.id)
-    except DomainError as exc:
-        assert "BR-7" in str(exc)
-    else:
-        raise AssertionError("BR-7 was not enforced")
+    assert str(exc_info.value) == "Cannot assign a RESOLVED ticket."
+
+
+def test_ensure_assignable_reports_resolved_tickets_before_choices(service, assignment):
+    ticket = service.create_ticket(
+        title="Check before assign",
+        description="Resolved ticket must fail pre-check before showing choices.",
+        category="TECHNICAL", component="email",
+    )
+    service.transition(ticket.id, "RESOLVED", note="Already resolved")
+    with pytest.raises(DomainError) as exc_info:
+        assignment.ensure_assignable(ticket.id)
+    assert str(exc_info.value) == "Cannot assign a RESOLVED ticket."
 
 
 def test_auto_assignment_prefers_the_least_loaded_staff(service, assignment, staff_repository):
@@ -161,3 +172,4 @@ def test_composition_root_builds_a_usable_menu_object(tmp_path):
     assert hasattr(menu, "run")
     assert hasattr(menu, "_service")
     assert hasattr(menu, "_assignment")
+    
