@@ -32,6 +32,16 @@ Konsol menusu (CLI) kullanilmaya devam etmektedir.
   katmani ve arayuz arasindaki baglantilar duzenlenmistir.
 - Ozel Canvas tabanli tema uygulanmis ve ek bir harici kutuphane
   bagimliligi eklenmemistir.
+- Koyu baslikta "HelpDesk" basligi ve "Ticket Management System" alt basligi,
+  mavi vurgu cizgisi, sagda ozet etiketi ve "OPEN + IN PROGRESS" alt etiketi
+  yer alir.
+- Ana icerik iki yuvarlatilmis karttan olusur: solda bilet tablosu ve arama,
+  sagda durum etiketi, meta izgara, aciklama ve yasam dongusu butonlari.
+- Arac cubugu yuvarlatilmis "+ New ticket", Assign, Workloads ve Refresh
+  butonlarini kullanir; tablo basligi koyu, satirlar oncelik renkleriyle
+  ayrilir.
+- Yeni Ticket, Assign ve Workloads pencereleri ayni beyaz kart, ince kenar,
+  mavi odak ve yuvarlatilmis buton dilini kullanir.
 - Arayuz ince sunum katmani olarak korunmus; SQL sorgulari veya is kurallari
   arayuze tasinmamistir.
 

@@ -40,7 +40,7 @@ Or without relying on PATH:
 python -m helpdesk.gui.app
 ```
 
-The GUI uses the same application services (`build_services`) as the console menu, and the console application (`helpdesk` / `python -m helpdesk.main`) remains available.
+The GUI uses the same application services (`build_services`) as the console menu, and the console application (`helpdesk` / `python -m helpdesk.main`) remains available. Its visual layer is a small, dependency-free Canvas theme: a dark header, white rounded cards, rounded toolbar and lifecycle buttons, priority-coloured rows, status chips and a compact detail panel. The helpers in `gui/theme.py` draw the rounded corners directly on a Canvas; no third-party UI package is required.
 
 The seed only needs running once. If you run it again it just says it refuses
 to duplicate data. To start over, delete `helpdesk.db` and seed again — the
@@ -134,6 +134,7 @@ just printed:
 ```
 src/helpdesk/
   cli/          menu and console printing
+  gui/          Tkinter desktop interface (app, dialogs, theme)
   services/     TicketService, AssignmentService (the use cases)
   patterns/     state, factory, strategy, observer, decorator
   models/       Ticket, Staff, validators, exceptions, token enums
@@ -280,6 +281,7 @@ rejection message to check. The manual walkthrough above is the manual test plan
 | `test_observer.py`, `test_decorator.py` | Event publication and the decorator stack. |
 | `test_service.py`, `test_ticket_service.py`, `test_ticket.py` | Service and model behaviour. |
 | `test_integration.py`, `test_integration_suite.py` | Flows crossing several layers. |
+| `test_gui_formatting.py` | GUI table rows, deadline parsing, search and assignee labels. |
 | `test_cli_parsing.py`, `test_smoke.py`, `test_exceptions.py` | Menu input, startup and error types. |
 
 GitHub Actions runs the same suite on `windows-latest` with Python 3.13
