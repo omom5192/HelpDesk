@@ -26,6 +26,22 @@ helpdesk
 
 If `helpdesk` isn't on your PATH, `python -m helpdesk.main` does the same thing.
 
+### Desktop GUI
+
+You can also launch the Tkinter desktop GUI:
+
+```powershell
+helpdesk-gui
+```
+
+Or without relying on PATH:
+
+```powershell
+python -m helpdesk.gui.app
+```
+
+The GUI uses the same application services (`build_services`) as the console menu, and the console application (`helpdesk` / `python -m helpdesk.main`) remains available.
+
 The seed only needs running once. If you run it again it just says it refuses
 to duplicate data. To start over, delete `helpdesk.db` and seed again — the
 database file is ignored by Git, so it never ends up in a commit.

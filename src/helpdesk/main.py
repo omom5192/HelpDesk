@@ -4,6 +4,8 @@ This is the ONLY module that names concrete classes (apart from
 default-in-init), which keeps the rest of the code Open/Closed.
 """
 
+from dataclasses import dataclass
+
 from helpdesk.cli.menu import ConsoleMenu
 from helpdesk.database.database import Database
 from helpdesk.patterns.decorator.notification_decorators import (
@@ -22,8 +24,25 @@ from helpdesk.services.assignment_service import AssignmentService
 from helpdesk.services.ticket_service import TicketService
 
 
-def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
-    """Build the complete object graph; dependency injection lives here."""
+@dataclass
+class ApplicationServices:
+    """Shared service container consumed by both the CLI and the GUI."""
+
+    database: Database
+    ticket_repository: TicketRepository
+    staff_repository: StaffRepository
+    activity_repository: ActivityRepository
+    publisher: TicketEventPublisher
+    ticket_service: TicketService
+    assignment_service: AssignmentService
+
+
+def build_services(
+    db_path: str = "helpdesk.db",
+    *,
+    console_notifications: bool = True,
+) -> ApplicationServices:
+    """Build the shared object graph; dependency injection lives here."""
     database = Database(db_path)
     database.initialize()
 
@@ -32,23 +51,38 @@ def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
     activity_repo = ActivityRepository(database)
 
     publisher = TicketEventPublisher()
-    # Decorator stack: Logging(Urgent(Console)); Logging is outermost so
-    # urgent notifications are logged too.
-    publisher.subscribe(
-        LoggingNotificationDecorator(
-            UrgentNotificationDecorator(ConsoleNotificationObserver())
+    if console_notifications:
+        # Decorator stack: Logging(Urgent(Console)); Logging is outermost so
+        # urgent notifications are logged too.
+        publisher.subscribe(
+            LoggingNotificationDecorator(
+                UrgentNotificationDecorator(ConsoleNotificationObserver())
+            )
         )
-    )
     publisher.subscribe(ActivityLogObserver(activity_repo))
 
-    service = TicketService(ticket_repo, staff_repo, publisher)
-    assignment = AssignmentService(
+    ticket_service = TicketService(ticket_repo, staff_repo, publisher)
+    assignment_service = AssignmentService(
         database,
         publisher=publisher,
         ticket_repository=ticket_repo,
         staff_repository=staff_repo,
     )
-    return ConsoleMenu(service, assignment)
+    return ApplicationServices(
+        database=database,
+        ticket_repository=ticket_repo,
+        staff_repository=staff_repo,
+        activity_repository=activity_repo,
+        publisher=publisher,
+        ticket_service=ticket_service,
+        assignment_service=assignment_service,
+    )
+
+
+def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
+    """Build the console menu on top of the shared composition root."""
+    services = build_services(db_path, console_notifications=True)
+    return ConsoleMenu(services.ticket_service, services.assignment_service)
 
 
 def main() -> None:

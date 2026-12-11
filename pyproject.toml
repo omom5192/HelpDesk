@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 
 [project.scripts]
 helpdesk = "helpdesk.main:main"
+helpdesk-gui = "helpdesk.gui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
