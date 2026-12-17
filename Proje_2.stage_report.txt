@@ -69,12 +69,23 @@ Projede bes tasarim kalibi aktif olarak kullanilmaya devam etmektedir:
 - Decorator: Bildirim gozlemcisini loglama ve acil durum davranislariyla
   sarmalama.
 
-7. TEST SONUCLARI VE DOGRULAMA
+7. COMMAND PATTERN ALTYAPISI (M1:W1)
+------------------------------------
+- src/helpdesk/patterns/command/base_command.py icinde Command soyut sinifi
+  (name, description, ticket_id ve execute sozlesmesi) tanimlanmistir.
+- src/helpdesk/patterns/command/invoker.py icinde CommandInvoker ve degismez
+  CommandRecord kayitlari eklenmistir. Invoker yalnizca Command nesnelerini
+  calistirir; basarili komutlari UTC zaman damgasiyla gecmise kaydeder ve
+  ticket_id ile filtreli gecmis sorgulamayi destekler.
+- tests/test_command.py icinde soyut arayuz ve gecersiz komut reddi icin
+  temel sozlesme testleri bulunmaktadir.
+
+8. TEST SONUCLARI VE DOGRULAMA
 -------------------------------
 Tum test paketinin calistirilmasi sonucunda elde edilen nihai durum:
-216 passed, 7 skipped
+218 passed, 7 skipped
 
-8. CALISTIRMA KOMUTLARI VE GELECEK CALISMALAR
+9. CALISTIRMA KOMUTLARI VE GELECEK CALISMALAR
 --------------------------------------------
 Testleri calistirmak icin:
 .\.venv\Scripts\python.exe -m pytest -q

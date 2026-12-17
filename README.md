@@ -136,7 +136,7 @@ src/helpdesk/
   cli/          menu and console printing
   gui/          Tkinter desktop interface (app, dialogs, theme)
   services/     TicketService, AssignmentService (the use cases)
-  patterns/     state, factory, strategy, observer, decorator
+  patterns/     state, factory, strategy, observer, decorator, command
   models/       Ticket, Staff, validators, exceptions, token enums
   repositories/ all the SQL, through Database
   database/     schema, connection helpers, seed
@@ -156,6 +156,7 @@ plays which part:
 | Strategy | Abstract Strategies: `TicketOrderingStrategy`, `AssignmentStrategy`. Concrete Strategies: `PriorityOrderingStrategy`, `DeadlineOrderingStrategy`, `FewestOpenTicketsStrategy`. Contexts: `TicketService`, `AssignmentService`. | `patterns/strategy/`, `services/` |
 | Observer | Subject: `TicketEventPublisher`. Observer interface: `TicketObserver`. Concrete Observers: `ConsoleNotificationObserver`, `ActivityLogObserver`. Events are immutable classes in `events.py`. | `patterns/observer/` |
 | Decorator | Component: `TicketObserver`. Base Decorator: `NotificationDecorator`. Concrete Decorators: `LoggingNotificationDecorator`, `UrgentNotificationDecorator`. The stack is assembled in `build_application()`. | `patterns/decorator/`, `main.py` |
+| Command | Interface: `Command`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries. | `patterns/command/` |
 
 Two things that look like patterns but aren't: `state_for()` in the state module
 is just a dict lookup to rebuild a state when reading from SQLite (no creator
@@ -266,7 +267,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **216 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **218 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -282,6 +283,7 @@ rejection message to check. The manual walkthrough above is the manual test plan
 | `test_service.py`, `test_ticket_service.py`, `test_ticket.py` | Service and model behaviour. |
 | `test_integration.py`, `test_integration_suite.py` | Flows crossing several layers. |
 | `test_gui_formatting.py` | GUI table rows, deadline parsing, search and assignee labels. |
+| `test_command.py` | Command interface contract and invoker argument validation. |
 | `test_cli_parsing.py`, `test_smoke.py`, `test_exceptions.py` | Menu input, startup and error types. |
 
 GitHub Actions runs the same suite on `windows-latest` with Python 3.13
@@ -310,4 +312,9 @@ Also the temporary-database test fixture.
 **M3 - wiring and finishing.** The decorator stack, the CLI expanded to options
 1-7, the seed, hardening (indexes, datetime edge cases, `updated_at` default),
 CI, integration tests, BR-7 enforcement (`ensure_assignable` and
-`Cannot assign a RESOLVED ticket.`) and documentation updates (`216 passed, 7 skipped`).
+`Cannot assign a RESOLVED ticket.`) and documentation updates (`216 passed, 7 skipped`
+at M3 completion).
+
+**M1:W1 - Command foundation.** Added the `Command` interface, `CommandInvoker`,
+immutable `CommandRecord` history entries, and contract tests. The current suite
+runs **218 passed, 7 skipped**.
