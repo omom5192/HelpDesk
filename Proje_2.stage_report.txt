@@ -87,3 +87,9 @@ helpdesk-gui
 Gelecek calismalarda arayuz kullanilabilirliginin daha da iyilestirilmesi,
 entegrasyon test kapsamini genisletme ve raporlama/dokumantasyon
 guncellemelerinin surdurulmesi hedeflenmektedir.
+--- Stage M2:W1 (Adapter Adaptees & Contract Tests) ---
+Branch: feature/gui
+Files added/updated:
+- src/helpdesk/patterns/adapter/providers.py
+- tests/test_adapter.py
+Status: Verified locally with pytest before push.
