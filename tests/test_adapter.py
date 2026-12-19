@@ -133,4 +133,156 @@ def test_external_email_client_trims_fields_and_fallback_sender():
     assert record["subject"] == "Status Update"
     assert record["html_body"] == "<p>All OK</p>"
     assert record["from"] == "default@helpdesk.local"
-    
+    # --- M2:W2 Adapter ve entegrasyon testleri ---
+
+from datetime import UTC, datetime
+
+from helpdesk.models.exceptions import ValidationError
+from helpdesk.patterns.adapter import (
+    EmailAdapter,
+    ExternalEmailClient,
+    LegacySMSClient,
+    SMSAdapter,
+)
+from helpdesk.patterns.decorator.notification import NotificationService
+from helpdesk.patterns.decorator.notification_decorators import (
+    UrgentNotificationDecorator,
+)
+from helpdesk.patterns.observer.events import TicketCreated
+from helpdesk.patterns.observer.observers import NotificationObserver
+from helpdesk.patterns.observer.publisher import TicketEventPublisher
+from helpdesk.repositories.staff_repository import StaffRepository
+from helpdesk.repositories.ticket_repository import TicketRepository
+from helpdesk.services.ticket_service import TicketService
+
+
+def test_adapters_implement_notification_service_interface():
+    # Adaptorlerin hedef NotificationService arayuzunu sagladigini dogrular.
+    sms_adapter = SMSAdapter(LegacySMSClient())
+    email_adapter = EmailAdapter(ExternalEmailClient())
+
+    assert isinstance(sms_adapter, NotificationService)
+    assert isinstance(email_adapter, NotificationService)
+
+
+def test_adapters_reject_incompatible_clients():
+    with pytest.raises(TypeError, match="LegacySMSClient"):
+        SMSAdapter(object())  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError, match="ExternalEmailClient"):
+        EmailAdapter(object())  # type: ignore[arg-type]
+
+
+def test_sms_adapter_translates_and_truncates():
+    client = LegacySMSClient(sender_id="DEFAULT", max_length=25)
+    adapter = SMSAdapter(client, sender="IT-DESK")
+
+    adapter.send("+905551234567", "A" * 40)
+
+    assert len(client.sent_messages) == 1
+    assert client.sent_messages[0]["sender"] == "IT-DESK"
+    assert len(client.sent_messages[0]["body"]) == 25
+    assert client.sent_messages[0]["body"].endswith("...")
+
+
+def test_sms_adapter_resolves_alias_and_default_phone():
+    client = LegacySMSClient()
+    adapter = SMSAdapter(
+        client,
+        default_phone="+15550001111",
+        recipient_phones={"dana": "+15559998888"},
+    )
+    adapter.register_recipient("ops", "+905321112233")
+
+    adapter.send("dana", "Merhaba")
+    adapter.send("ops", "Acil")
+    adapter.send("console", "Yedek")
+
+    assert [m["to"] for m in client.sent_messages] == [
+        "+15559998888",
+        "+905321112233",
+        "+15550001111",
+    ]
+
+
+def test_email_adapter_translates_subject_and_escapes_html():
+    client = ExternalEmailClient(from_address="desk@helpdesk.local")
+    adapter = EmailAdapter(client, subject_prefix="[HD]")
+
+    adapter.send(
+        "admin@example.com",
+        "Talep #42\n<script>alert(1)</script>",
+    )
+
+    sent = client.sent_emails[0]
+    assert sent["subject"] == "[HD] Talep #42"
+    assert sent["html_body"] == "<p>Talep #42<br><script>alert(1)</script></p>"
+
+
+def test_email_adapter_validates_invalid_inputs():
+    adapter = EmailAdapter(ExternalEmailClient())
+
+    with pytest.raises(ValidationError, match="Gecersiz"):
+        adapter.send("gecersiz-adres", "Mesaj")
+
+    with pytest.raises(ValidationError, match="bos olamaz"):
+        adapter.send("user@example.com", "   ")
+
+
+def test_adapters_work_with_observer_and_urgent_decorator():
+    sms_client = LegacySMSClient()
+    email_client = ExternalEmailClient()
+    publisher = TicketEventPublisher()
+
+    sms_adapter = SMSAdapter(sms_client, default_phone="+15551112222")
+    email_adapter = EmailAdapter(email_client, default_email="support@helpdesk.local")
+
+    urgent_sms = UrgentNotificationDecorator(sms_adapter)
+
+    publisher.subscribe(NotificationObserver(sms_adapter))
+    publisher.subscribe(NotificationObserver(email_adapter))
+
+    publisher.publish(
+        TicketCreated(
+            ticket_id=9,
+            occurred_at=datetime.now(UTC),
+            title="Sunucu kesintisi",
+            category="TECHNICAL",
+            priority="CRITICAL",
+        )
+    )
+
+    assert len(sms_client.sent_messages) == 1
+    assert "Sunucu kesintisi" in sms_client.sent_messages[0]["body"]
+    assert len(email_client.sent_emails) == 1
+    assert "Sunucu kesintisi" in email_client.sent_emails[0]["html_body"]
+
+
+def test_adapters_receive_ticket_service_events(database):
+    sms_client = LegacySMSClient()
+    email_client = ExternalEmailClient()
+    publisher = TicketEventPublisher()
+
+    publisher.subscribe(
+        NotificationObserver(SMSAdapter(sms_client, default_phone="+15557778888"))
+    )
+    publisher.subscribe(
+        NotificationObserver(
+            EmailAdapter(email_client, default_email="team@helpdesk.local")
+        )
+    )
+
+    service = TicketService(
+        TicketRepository(database),
+        StaffRepository(database),
+        publisher,
+    )
+    ticket = service.create_ticket(
+        title="Posta kuyrugu",
+        description="Giden posta kuyrugu gecikti.",
+        category="TECHNICAL",
+        component="email",
+    )
+
+    assert f"#{ticket.id}" in sms_client.sent_messages[0]["body"]
+    assert f"#{ticket.id}" in email_client.sent_emails[0]["subject"]
