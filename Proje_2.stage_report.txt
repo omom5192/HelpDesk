@@ -104,3 +104,4 @@ Files added/updated:
 - src/helpdesk/patterns/adapter/providers.py
 - tests/test_adapter.py
 Status: Verified locally with pytest before push.
+M2:W2 | Completed SMSAdapter, EmailAdapter, exports, and adapter integration tests
