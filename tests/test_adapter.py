@@ -1,4 +1,4 @@
-"""Adapter deseni W1 sözleşme ve doğrulama testleri."""
+"""Adapter deseni W1 sÃ¶zleÅŸme ve doÄŸrulama testleri."""
 
 import pytest
 
