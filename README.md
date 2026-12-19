@@ -315,6 +315,6 @@ CI, integration tests, BR-7 enforcement (`ensure_assignable` and
 `Cannot assign a RESOLVED ticket.`) and documentation updates (`216 passed, 7 skipped`
 at M3 completion).
 
-**M1:W1 - Command foundation.** Added the `Command` interface, `CommandInvoker`,
+**M4 - Command foundation.** Added the `Command` interface, `CommandInvoker`,
 immutable `CommandRecord` history entries, and contract tests. The current suite
 runs **248 passed, 7 skipped**.
