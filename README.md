@@ -267,7 +267,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **218 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **223 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -317,4 +317,4 @@ at M3 completion).
 
 **M1:W1 - Command foundation.** Added the `Command` interface, `CommandInvoker`,
 immutable `CommandRecord` history entries, and contract tests. The current suite
-runs **218 passed, 7 skipped**.
+runs **223 passed, 7 skipped**.
