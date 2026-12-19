@@ -83,7 +83,7 @@ Projede bes tasarim kalibi aktif olarak kullanilmaya devam etmektedir:
 8. TEST SONUCLARI VE DOGRULAMA
 -------------------------------
 Tum test paketinin calistirilmasi sonucunda elde edilen nihai durum:
-223 passed, 7 skipped
+248 passed, 7 skipped
 
 9. CALISTIRMA KOMUTLARI VE GELECEK CALISMALAR
 --------------------------------------------

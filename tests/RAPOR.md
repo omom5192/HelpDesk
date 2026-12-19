@@ -30,7 +30,7 @@ Başta birkaç şeyi atlamıştık, sonradan düzelttik:
 
 ## Testler
 
-`pytest` ile son durum: **223 geçti, 7 atlandı** (`223 passed, 7 skipped`). Atlananlar bilinçli: durum matrisinde geçişin serbest olduğu hücreler, orada hata mesajı test edilemediği için atlanıyor.
+`pytest` ile son durum: **248 geçti, 7 atlandı** (`248 passed, 7 skipped`). Atlananlar bilinçli: durum matrisinde geçişin serbest olduğu hücreler, orada hata mesajı test edilemediği için atlanıyor.
 
 Testler birbirini etkilemesin diye her test kendi geçici veritabanını kullanıyor. Birim testlerinin yanında durum matrisi, sözleşmeler (Command arayüzü dahil), seed, repository ve uçtan uca senaryolar için ayrı dosyalar var. Seed'i iki kez çalıştırınca ikincisinin veri eklemediğini de ayrıca kontrol ettik.
 
