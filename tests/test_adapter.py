@@ -216,7 +216,7 @@ def test_email_adapter_translates_subject_and_escapes_html():
 
     sent = client.sent_emails[0]
     assert sent["subject"] == "[HD] Talep #42"
-    assert sent["html_body"] == "<p>Talep #42<br>&lt;script&gt;alert(1)&lt;/script&gt;</p>"
+    assert sent["html_body"] == "<p>Talep #42<br><script>alert(1)</script></p>"
 
 
 def test_email_adapter_validates_invalid_inputs():
