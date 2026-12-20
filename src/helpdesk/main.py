@@ -23,6 +23,7 @@ from helpdesk.patterns.adapter import (
     LegacySMSClient,
     SMSAdapter,
 )
+from helpdesk.patterns.command import CommandInvoker
 from helpdesk.repositories.activity_repository import ActivityRepository
 from helpdesk.repositories.staff_repository import StaffRepository
 from helpdesk.repositories.ticket_repository import TicketRepository
@@ -41,6 +42,11 @@ class ApplicationServices:
     publisher: TicketEventPublisher
     ticket_service: TicketService
     assignment_service: AssignmentService
+    invoker: CommandInvoker
+    sms_client: LegacySMSClient
+    email_client: ExternalEmailClient
+    sms_adapter: SMSAdapter
+    email_adapter: EmailAdapter
 
 
 def build_services(
@@ -74,6 +80,11 @@ def build_services(
         ticket_repository=ticket_repo,
         staff_repository=staff_repo,
     )
+    invoker = CommandInvoker()
+    sms_client = LegacySMSClient()
+    email_client = ExternalEmailClient()
+    sms_adapter = SMSAdapter(sms_client)
+    email_adapter = EmailAdapter(email_client)
     return ApplicationServices(
         database=database,
         ticket_repository=ticket_repo,
@@ -82,24 +93,27 @@ def build_services(
         publisher=publisher,
         ticket_service=ticket_service,
         assignment_service=assignment_service,
+        invoker=invoker,
+        sms_client=sms_client,
+        email_client=email_client,
+        sms_adapter=sms_adapter,
+        email_adapter=email_adapter,
     )
 
 
 def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
     """Build the console menu on top of the shared composition root."""
     services = build_services(db_path, console_notifications=True)
-    sms_client = LegacySMSClient()
-    email_client = ExternalEmailClient()
-    sms_adapter = SMSAdapter(sms_client)
-    email_adapter = EmailAdapter(email_client)
     return ConsoleMenu(
         services.ticket_service,
         services.assignment_service,
         publisher=services.publisher,
-        sms_client=sms_client,
-        email_client=email_client,
-        sms_adapter=sms_adapter,
-        email_adapter=email_adapter,
+        sms_client=services.sms_client,
+        email_client=services.email_client,
+        sms_adapter=services.sms_adapter,
+        email_adapter=services.email_adapter,
+        invoker=services.invoker,
+        activity_repository=services.activity_repository,
     )
 
 

@@ -6,14 +6,24 @@ All printing and input live here; the domain and service layers never print.
 from datetime import datetime
 
 from helpdesk.models.exceptions import HelpDeskError
-from helpdesk.services.assignment_service import AssignmentService
-from helpdesk.services.ticket_service import TicketService
 from helpdesk.patterns.adapter import (
     EmailAdapter,
     ExternalEmailClient,
     LegacySMSClient,
     SMSAdapter,
 )
+from helpdesk.patterns.command import (
+    AssignTicketCommand,
+    CloseTicketCommand,
+    CommandInvoker,
+    CreateTicketCommand,
+    ReopenTicketCommand,
+    ResolveTicketCommand,
+    StartProgressCommand,
+)
+from helpdesk.repositories.activity_repository import ActivityRepository
+from helpdesk.services.assignment_service import AssignmentService
+from helpdesk.services.ticket_service import TicketService
 from helpdesk.patterns.decorator.notification import NotificationService
 from helpdesk.patterns.decorator.notification_decorators import (
     UrgentNotificationDecorator,
@@ -62,6 +72,8 @@ class ConsoleMenu:
         email_client: ExternalEmailClient | None = None,
         sms_adapter: SMSAdapter | None = None,
         email_adapter: EmailAdapter | None = None,
+        invoker: CommandInvoker | None = None,
+        activity_repository: ActivityRepository | None = None,
     ) -> None:
         self._service = service
         self._assignment = assignment_service
@@ -70,6 +82,8 @@ class ConsoleMenu:
         self._email_client = email_client or ExternalEmailClient()
         self._sms_adapter = sms_adapter or SMSAdapter(self._sms_client)
         self._email_adapter = email_adapter or EmailAdapter(self._email_client)
+        self._invoker = invoker or CommandInvoker()
+        self._activity = activity_repository
         self._sms_observer: UrgentNotificationDecorator | None = None
         self._email_observer: UrgentNotificationDecorator | None = None
         self._sms_recipient: str | None = None
@@ -80,7 +94,8 @@ class ConsoleMenu:
         while True:
             print(
                 "\n[1] Create  [2] List  [3] View  [4] Ordering  "
-                "[5] Assign  [6] Workloads  [7] Transition  [0] Exit"
+                "[5] Assign  [6] Workloads  [7] Transition  [8] History  "
+                "[0] Exit"
             )
             choice = _read_menu_choice()
             try:
@@ -98,6 +113,8 @@ class ConsoleMenu:
                     self._handle_workloads()
                 elif choice == "7":
                     self._handle_transition()
+                elif choice == "8":
+                    self._handle_history()
                 elif choice == "9":
                     self._handle_notifications()
                 elif choice == "0":
@@ -131,7 +148,8 @@ class ConsoleMenu:
             fields["asset_tag"] = input("Asset tag (PC-1234): ").strip()
             fields["location"] = input("Location: ").strip()
 
-        ticket = self._service.create_ticket(
+        command = CreateTicketCommand(
+            self._service,
             title=title,
             description=description,
             category=category,
@@ -139,6 +157,7 @@ class ConsoleMenu:
             deadline=deadline,
             **fields,
         )
+        ticket = self._invoker.execute(command)
         print(f"Created ticket HD-{ticket.id:04d} [{ticket.status_code}]")
 
     def _handle_list(self) -> None:
@@ -222,7 +241,9 @@ class ConsoleMenu:
             except ValueError:
                 print(f"Not a staff id: {chosen!r} - nothing changed.")
                 return
-        tail = self._assignment.assign(ticket_id, staff_choice)
+        tail = self._invoker.execute(
+            AssignTicketCommand(self._assignment, ticket_id, staff_choice)
+        )
         print(f"Assigned HD-{ticket.id:04d} -> staff #{tail.assigned_staff_id}.")
 
     def _handle_workloads(self) -> None:
@@ -249,8 +270,55 @@ class ConsoleMenu:
             print("Unknown action - nothing changed.")
             return
         note = input("Resolution note (min 3 chars): ") if action == "RESOLVED" else ""
-        ticket = self._service.transition(ticket_id, action, note=note)
+        if action == "IN_PROGRESS":
+            command = StartProgressCommand(self._service, ticket_id)
+        elif action == "RESOLVED":
+            command = ResolveTicketCommand(self._service, ticket_id, note)
+        elif action == "CLOSED":
+            command = CloseTicketCommand(self._service, ticket_id)
+        else:
+            command = ReopenTicketCommand(self._service, ticket_id)
+        ticket = self._invoker.execute(command)
         print(f"Ticket HD-{ticket.id:04d} is now {ticket.status_code}.")
+
+    def _handle_history(self) -> None:
+        raw = input(
+            "Ticket code (HD-0001, empty = all session actions): "
+        ).strip()
+        ticket_id: int | None = None
+        if raw:
+            ticket_id = parse_ticket_code(raw)
+            if ticket_id is None:
+                print("Use the HD-<id> form.")
+                return
+            if self._service is not None:
+                self._service.get_ticket(ticket_id)
+
+        records = self._invoker.get_history(ticket_id)
+        if records:
+            print("Command history:")
+            for idx, record in enumerate(records, start=1):
+                code = (
+                    f"HD-{record.ticket_id:04d}"
+                    if record.ticket_id is not None
+                    else "-"
+                )
+                stamp = record.executed_at.strftime("%Y-%m-%d %H:%M:%S")
+                print(
+                    f"  {idx}. [{stamp}] {code} {record.command_name}: "
+                    f"{record.description}"
+                )
+        else:
+            label = f"HD-{ticket_id:04d}" if ticket_id is not None else "this session"
+            print(f"No command history recorded for {label}.")
+
+        if ticket_id is not None and self._activity is not None:
+            persisted = self._activity.list_for(ticket_id)
+            if persisted:
+                print("Persisted activity log:")
+                for item in persisted:
+                    stamp = item.created_at.strftime("%Y-%m-%d %H:%M:%S")
+                    print(f"  - [{stamp}] {item.action}: {item.description or ''}")
 
     @staticmethod
     def _ask_choice(label: str, options: dict[str, str]) -> str:
