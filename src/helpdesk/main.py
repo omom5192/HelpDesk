@@ -17,6 +17,12 @@ from helpdesk.patterns.observer.observers import (
     ConsoleNotificationObserver,
 )
 from helpdesk.patterns.observer.publisher import TicketEventPublisher
+from helpdesk.patterns.adapter import (
+    EmailAdapter,
+    ExternalEmailClient,
+    LegacySMSClient,
+    SMSAdapter,
+)
 from helpdesk.repositories.activity_repository import ActivityRepository
 from helpdesk.repositories.staff_repository import StaffRepository
 from helpdesk.repositories.ticket_repository import TicketRepository
@@ -82,7 +88,19 @@ def build_services(
 def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
     """Build the console menu on top of the shared composition root."""
     services = build_services(db_path, console_notifications=True)
-    return ConsoleMenu(services.ticket_service, services.assignment_service)
+    sms_client = LegacySMSClient()
+    email_client = ExternalEmailClient()
+    sms_adapter = SMSAdapter(sms_client)
+    email_adapter = EmailAdapter(email_client)
+    return ConsoleMenu(
+        services.ticket_service,
+        services.assignment_service,
+        publisher=services.publisher,
+        sms_client=sms_client,
+        email_client=email_client,
+        sms_adapter=sms_adapter,
+        email_adapter=email_adapter,
+    )
 
 
 def main() -> None:
