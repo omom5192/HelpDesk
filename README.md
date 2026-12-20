@@ -49,7 +49,7 @@ database file is ignored by Git, so it never ends up in a commit.
 ## The menu
 
 ```
-[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [0] Exit
+[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [8] History  [0] Exit
 ```
 
 - **1** asks for a title and description, then category and priority as numbers.
@@ -64,6 +64,9 @@ database file is ignored by Git, so it never ends up in a commit.
   works too) and the app picks the person with the fewest open tickets.
 - **6** prints the workload of every staff member.
 - **7** moves a ticket: start progress, resolve, close or reopen.
+- **8** shows command history for a ticket (for example `HD-0012`), or all
+  actions in the current session when left empty. It also displays the
+  persisted activity log for that ticket when available.
 - **0** exits.
 
 Bad input doesn't crash anything. You get a short `Rejected: ...` or a hint and
@@ -156,7 +159,7 @@ plays which part:
 | Strategy | Abstract Strategies: `TicketOrderingStrategy`, `AssignmentStrategy`. Concrete Strategies: `PriorityOrderingStrategy`, `DeadlineOrderingStrategy`, `FewestOpenTicketsStrategy`. Contexts: `TicketService`, `AssignmentService`. | `patterns/strategy/`, `services/` |
 | Observer | Subject: `TicketEventPublisher`. Observer interface: `TicketObserver`. Concrete Observers: `ConsoleNotificationObserver`, `ActivityLogObserver`. Events are immutable classes in `events.py`. | `patterns/observer/` |
 | Decorator | Component: `TicketObserver`. Base Decorator: `NotificationDecorator`. Concrete Decorators: `LoggingNotificationDecorator`, `UrgentNotificationDecorator`. The stack is assembled in `build_application()`. | `patterns/decorator/`, `main.py` |
-| Command | Interface: `Command`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries. | `patterns/command/` |
+| Command | Interface: `Command`. Concrete commands: `CreateTicketCommand`, `AssignTicketCommand`, `StartProgressCommand`, `ResolveTicketCommand`, `CloseTicketCommand`, `ReopenTicketCommand`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries for CLI `[8] History`. | `patterns/command/`, `cli/menu.py` |
 
 Two things that look like patterns but aren't: `state_for()` in the state module
 is just a dict lookup to rebuild a state when reading from SQLite (no creator
@@ -267,7 +270,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **248 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **258 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -283,7 +286,8 @@ rejection message to check. The manual walkthrough above is the manual test plan
 | `test_service.py`, `test_ticket_service.py`, `test_ticket.py` | Service and model behaviour. |
 | `test_integration.py`, `test_integration_suite.py` | Flows crossing several layers. |
 | `test_gui_formatting.py` | GUI table rows, deadline parsing, search and assignee labels. |
-| `test_command.py` | Command interface contract and invoker argument validation. |
+| `test_command.py` | Command interface, concrete ticket commands, invoker history and argument validation. |
+| `test_adapter.py`, `test_cli_command_adapter.py` | Notification adapters, CLI command-history flow and notification-channel integration. |
 | `test_cli_parsing.py`, `test_smoke.py`, `test_exceptions.py` | Menu input, startup and error types. |
 
 GitHub Actions runs the same suite on `windows-latest` with Python 3.13
@@ -315,6 +319,7 @@ CI, integration tests, BR-7 enforcement (`ensure_assignable` and
 `Cannot assign a RESOLVED ticket.`) and documentation updates (`216 passed, 7 skipped`
 at M3 completion).
 
-**M4 - Command foundation.** Added the `Command` interface, `CommandInvoker`,
-immutable `CommandRecord` history entries, and contract tests. The current suite
-runs **248 passed, 7 skipped**.
+**M4 - Command pattern.** Added the `Command` interface, `CommandInvoker`,
+immutable `CommandRecord` history entries, six concrete ticket commands,
+CLI `[8] History`, and integration tests. The current suite runs **258 passed,
+7 skipped**.

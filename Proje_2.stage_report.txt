@@ -69,8 +69,8 @@ Projede bes tasarim kalibi aktif olarak kullanilmaya devam etmektedir:
 - Decorator: Bildirim gozlemcisini loglama ve acil durum davranislariyla
   sarmalama.
 
-7. COMMAND PATTERN ALTYAPISI (M1:W1)
-------------------------------------
+7. COMMAND PATTERN ALTYAPISI (M1:W1, M1:W2, M1:W3)
+-------------------------------------------------
 - src/helpdesk/patterns/command/base_command.py icinde Command soyut sinifi
   (name, description, ticket_id ve execute sozlesmesi) tanimlanmistir.
 - src/helpdesk/patterns/command/invoker.py icinde CommandInvoker ve degismez
@@ -79,11 +79,21 @@ Projede bes tasarim kalibi aktif olarak kullanilmaya devam etmektedir:
   ticket_id ile filtreli gecmis sorgulamayi destekler.
 - tests/test_command.py icinde soyut arayuz ve gecersiz komut reddi icin
   temel sozlesme testleri bulunmaktadir.
+- M1:W2 kapsaminda src/helpdesk/patterns/command/commands.py icinde
+  CreateTicketCommand, AssignTicketCommand, StartProgressCommand,
+  ResolveTicketCommand, CloseTicketCommand ve ReopenTicketCommand siniflari;
+  __init__.py icinde paket disavumlari eklenmistir. BR-1, BR-2 ve BR-3
+  kurallari nedeniyle undo eklenmemis, yeniden acma ReopenTicketCommand ile
+  modellenmistir.
+- M1:W3 kapsaminda CLI menusune [8] History secenegi eklenmistir; [1], [5]
+  ve [7] islemleri CommandInvoker uzerinden yurutulur. Komut gecmisi ve
+  kalici activity kayitlari listelenebilir; tests/test_cli_command_adapter.py
+  ile uctan uca dogrulama yapilmaktadir.
 
 8. TEST SONUCLARI VE DOGRULAMA
--------------------------------
+------------------------------
 Tum test paketinin calistirilmasi sonucunda elde edilen nihai durum:
-248 passed, 7 skipped
+258 passed, 7 skipped
 
 9. CALISTIRMA KOMUTLARI VE GELECEK CALISMALAR
 --------------------------------------------
