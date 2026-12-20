@@ -8,6 +8,18 @@ from datetime import datetime
 from helpdesk.models.exceptions import HelpDeskError
 from helpdesk.services.assignment_service import AssignmentService
 from helpdesk.services.ticket_service import TicketService
+from helpdesk.patterns.adapter import (
+    EmailAdapter,
+    ExternalEmailClient,
+    LegacySMSClient,
+    SMSAdapter,
+)
+from helpdesk.patterns.decorator.notification import NotificationService
+from helpdesk.patterns.decorator.notification_decorators import (
+    UrgentNotificationDecorator,
+)
+from helpdesk.patterns.observer.observers import NotificationObserver
+from helpdesk.patterns.observer.publisher import TicketEventPublisher
 
 
 def parse_ticket_code(raw: str) -> int | None:
@@ -28,14 +40,40 @@ def _read_menu_choice() -> str:
         raise SystemExit(0) from None
 
 
+
+class _RecipientAdapter(NotificationService):
+    # Observer'in gonderdigi "console" hedefini secilen aliciyla degistirir
+    def __init__(self, inner: NotificationService, recipient: str) -> None:
+        self._inner = inner
+        self._recipient = recipient
+
+    def send(self, recipient: str, message: str) -> None:
+        target = self._recipient if recipient == "console" else recipient
+        self._inner.send(target, message)
+
+
 class ConsoleMenu:
     def __init__(
         self,
         service: TicketService,
         assignment_service: AssignmentService | None = None,
+        publisher: TicketEventPublisher | None = None,
+        sms_client: LegacySMSClient | None = None,
+        email_client: ExternalEmailClient | None = None,
+        sms_adapter: SMSAdapter | None = None,
+        email_adapter: EmailAdapter | None = None,
     ) -> None:
         self._service = service
         self._assignment = assignment_service
+        self._publisher = publisher
+        self._sms_client = sms_client or LegacySMSClient()
+        self._email_client = email_client or ExternalEmailClient()
+        self._sms_adapter = sms_adapter or SMSAdapter(self._sms_client)
+        self._email_adapter = email_adapter or EmailAdapter(self._email_client)
+        self._sms_observer: UrgentNotificationDecorator | None = None
+        self._email_observer: UrgentNotificationDecorator | None = None
+        self._sms_recipient: str | None = None
+        self._email_recipient: str | None = None
 
     def run(self) -> None:
         print("HelpDesk - Ticket Management System")
@@ -60,6 +98,8 @@ class ConsoleMenu:
                     self._handle_workloads()
                 elif choice == "7":
                     self._handle_transition()
+                elif choice == "9":
+                    self._handle_notifications()
                 elif choice == "0":
                     print("Bye.")
                     return
@@ -235,3 +275,125 @@ class ConsoleMenu:
                 ).strip()
                 if not raw:
                     return None
+
+    def _handle_notifications(self) -> None:
+        sms_status = (
+            f"ON ({self._sms_recipient})" if self._sms_observer else "OFF"
+        )
+        email_status = (
+            f"ON ({self._email_recipient})" if self._email_observer else "OFF"
+        )
+        print("Notification channels (Adapter pattern):")
+        print(
+            f"  SMS   (SMSAdapter -> LegacySMSClient): {sms_status}, "
+            f"sent={len(self._sms_client.sent_messages)}"
+        )
+        print(
+            f"  Email (EmailAdapter -> ExternalEmailClient): {email_status}, "
+            f"sent={len(self._email_client.sent_emails)}"
+        )
+        print(
+            "[1] Enable SMS  [2] Disable SMS  "
+            "[3] Enable Email  [4] Disable Email  "
+            "[5] Send test  [6] View sent logs  [0] Back"
+        )
+        choice = input("Select [0-6]: ").strip()
+        if choice == "1":
+            self._enable_sms_channel()
+        elif choice == "2":
+            self._disable_channel("sms")
+        elif choice == "3":
+            self._enable_email_channel()
+        elif choice == "4":
+            self._disable_channel("email")
+        elif choice == "5":
+            self._send_test_notification()
+        elif choice == "6":
+            self._print_notification_logs()
+        elif choice == "0":
+            return
+        else:
+            print("Unknown option.")
+
+    def _enable_sms_channel(self) -> None:
+        if self._publisher is None:
+            print("Notification publisher is not configured.")
+            return
+        recipient = (
+            input("SMS phone number (empty = +15550100000): ").strip()
+            or "+15550100000"
+        )
+        recipient = self._sms_adapter.resolve_recipient(recipient)
+        if self._sms_observer is not None:
+            self._publisher.unsubscribe(self._sms_observer)
+        self._sms_observer = UrgentNotificationDecorator(
+            NotificationObserver(_RecipientAdapter(self._sms_adapter, recipient))
+        )
+        self._sms_recipient = recipient
+        self._publisher.subscribe(self._sms_observer)
+        print(f"SMS notifications enabled for {recipient}.")
+
+    def _enable_email_channel(self) -> None:
+        if self._publisher is None:
+            print("Notification publisher is not configured.")
+            return
+        recipient = (
+            input("Email address (empty = support@helpdesk.local): ").strip()
+            or "support@helpdesk.local"
+        )
+        recipient = self._email_adapter.resolve_recipient(recipient)
+        if self._email_observer is not None:
+            self._publisher.unsubscribe(self._email_observer)
+        self._email_observer = UrgentNotificationDecorator(
+            NotificationObserver(_RecipientAdapter(self._email_adapter, recipient))
+        )
+        self._email_recipient = recipient
+        self._publisher.subscribe(self._email_observer)
+        print(f"Email notifications enabled for {recipient}.")
+
+    def _disable_channel(self, channel: str) -> None:
+        if self._publisher is None:
+            print("Notification publisher is not configured.")
+            return
+        if channel == "sms":
+            if self._sms_observer is not None:
+                self._publisher.unsubscribe(self._sms_observer)
+                self._sms_observer = None
+                self._sms_recipient = None
+            print("SMS notifications disabled.")
+        else:
+            if self._email_observer is not None:
+                self._publisher.unsubscribe(self._email_observer)
+                self._email_observer = None
+                self._email_recipient = None
+            print("Email notifications disabled.")
+
+    def _send_test_notification(self) -> None:
+        channels: dict[str, tuple[str, NotificationService]] = {
+            "1": ("SMS", self._sms_adapter),
+            "2": ("Email", self._email_adapter),
+        }
+        selected = input("Channel [1] SMS  [2] Email: ").strip()
+        entry = channels.get(selected)
+        if entry is None:
+            print("Unknown channel.")
+            return
+        label, adapter = entry
+        recipient = input(f"{label} recipient: ").strip()
+        message = input("Message: ")
+        adapter.send(recipient, message)
+        print(f"Dispatched via {label} adapter.")
+
+    def _print_notification_logs(self) -> None:
+        print(f"SMS dispatched ({len(self._sms_client.sent_messages)}):")
+        for idx, msg in enumerate(self._sms_client.sent_messages, start=1):
+            print(
+                f"  {idx}. to={msg['to']} sender={msg['sender']} "
+                f"body={msg['body']}"
+            )
+        print(f"Email dispatched ({len(self._email_client.sent_emails)}):")
+        for idx, mail in enumerate(self._email_client.sent_emails, start=1):
+            print(
+                f"  {idx}. [{mail['message_id']}] to={mail['to']} "
+                f"subject={mail['subject']}"
+            )
