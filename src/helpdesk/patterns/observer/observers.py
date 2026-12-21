@@ -19,12 +19,17 @@ class TicketObserver(ABC):
 class NotificationObserver(TicketObserver):
     """Sends every event through the notification pipeline."""
 
-    def __init__(self, notifications: NotificationService) -> None:
+    def __init__(
+        self,
+        notifications: NotificationService,
+        recipient: str = "console",
+    ) -> None:
         self._notifications = notifications
+        self._recipient = recipient
 
     def update(self, event: TicketEvent) -> None:
         self._notifications.send(
-            "console", f"[#{event.ticket_id}] {event.message}"
+            self._recipient, f"[#{event.ticket_id}] {event.message}"
         )
 
 
