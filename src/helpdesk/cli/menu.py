@@ -28,7 +28,10 @@ from helpdesk.patterns.decorator.notification import NotificationService
 from helpdesk.patterns.decorator.notification_decorators import (
     UrgentNotificationDecorator,
 )
-from helpdesk.patterns.observer.observers import NotificationObserver
+from helpdesk.patterns.observer.observers import (
+    NotificationObserver,
+    TicketObserver,
+)
 from helpdesk.patterns.observer.publisher import TicketEventPublisher
 
 
@@ -67,26 +70,31 @@ class ConsoleMenu:
         self,
         service: TicketService,
         assignment_service: AssignmentService | None = None,
+        *,
+        invoker: CommandInvoker | None = None,
         publisher: TicketEventPublisher | None = None,
         sms_client: LegacySMSClient | None = None,
         email_client: ExternalEmailClient | None = None,
         sms_adapter: SMSAdapter | None = None,
         email_adapter: EmailAdapter | None = None,
-        invoker: CommandInvoker | None = None,
         activity_repository: ActivityRepository | None = None,
     ) -> None:
         self._service = service
         self._assignment = assignment_service
-        self._publisher = publisher
+        self._invoker = invoker or CommandInvoker()
+        self._publisher = publisher or getattr(service, "_events", None)
         self._sms_client = sms_client or LegacySMSClient()
         self._email_client = email_client or ExternalEmailClient()
-        self._sms_adapter = sms_adapter or SMSAdapter(self._sms_client)
-        self._email_adapter = email_adapter or EmailAdapter(self._email_client)
-        self._invoker = invoker or CommandInvoker()
+        self._sms_adapter = sms_adapter or SMSAdapter(
+            self._sms_client, default_phone="+15550100000"
+        )
+        self._email_adapter = email_adapter or EmailAdapter(
+            self._email_client, default_email="support@helpdesk.local"
+        )
         self._activity = activity_repository
-        self._sms_observer: UrgentNotificationDecorator | None = None
-        self._email_observer: UrgentNotificationDecorator | None = None
+        self._sms_observer: TicketObserver | None = None
         self._sms_recipient: str | None = None
+        self._email_observer: TicketObserver | None = None
         self._email_recipient: str | None = None
 
     def run(self) -> None:
@@ -95,7 +103,7 @@ class ConsoleMenu:
             print(
                 "\n[1] Create  [2] List  [3] View  [4] Ordering  "
                 "[5] Assign  [6] Workloads  [7] Transition  [8] History  "
-                "[0] Exit"
+                "[9] Notifications  [0] Exit"
             )
             choice = _read_menu_choice()
             try:
@@ -148,16 +156,17 @@ class ConsoleMenu:
             fields["asset_tag"] = input("Asset tag (PC-1234): ").strip()
             fields["location"] = input("Location: ").strip()
 
-        command = CreateTicketCommand(
-            self._service,
-            title=title,
-            description=description,
-            category=category,
-            priority=priority,
-            deadline=deadline,
-            **fields,
+        ticket = self._invoker.execute(
+            CreateTicketCommand(
+                self._service,
+                title=title,
+                description=description,
+                category=category,
+                priority=priority,
+                deadline=deadline,
+                **fields,
+            )
         )
-        ticket = self._invoker.execute(command)
         print(f"Created ticket HD-{ticket.id:04d} [{ticket.status_code}]")
 
     def _handle_list(self) -> None:
@@ -260,25 +269,22 @@ class ConsoleMenu:
             print("Use the HD-<id> form.")
             return
         print("Action: [1] start progress  [2] resolve  [3] close  [4] reopen")
-        action = {
-            "1": "IN_PROGRESS",
-            "2": "RESOLVED",
-            "3": "CLOSED",
-            "4": "REOPEN",
-        }.get(input("Select [1/2/3/4]: ").strip())
-        if action is None:
+        action = input("Select [1/2/3/4]: ").strip()
+        command_builders = {
+            "1": lambda: StartProgressCommand(self._service, ticket_id),
+            "2": lambda: ResolveTicketCommand(
+                self._service,
+                ticket_id,
+                input("Resolution note (min 3 chars): "),
+            ),
+            "3": lambda: CloseTicketCommand(self._service, ticket_id),
+            "4": lambda: ReopenTicketCommand(self._service, ticket_id),
+        }
+        builder = command_builders.get(action)
+        if builder is None:
             print("Unknown action - nothing changed.")
             return
-        note = input("Resolution note (min 3 chars): ") if action == "RESOLVED" else ""
-        if action == "IN_PROGRESS":
-            command = StartProgressCommand(self._service, ticket_id)
-        elif action == "RESOLVED":
-            command = ResolveTicketCommand(self._service, ticket_id, note)
-        elif action == "CLOSED":
-            command = CloseTicketCommand(self._service, ticket_id)
-        else:
-            command = ReopenTicketCommand(self._service, ticket_id)
-        ticket = self._invoker.execute(command)
+        ticket = self._invoker.execute(builder())
         print(f"Ticket HD-{ticket.id:04d} is now {ticket.status_code}.")
 
     def _handle_history(self) -> None:
