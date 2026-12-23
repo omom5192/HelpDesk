@@ -1,9 +1,9 @@
 # HelpDesk - ticket management system
 
-This is the console app we built for the design patterns course. It started out
-as a small "create a ticket, print it" program and grew into something with all
-five patterns from the brief actually wired together: Factory Method, State,
-Strategy, Observer and Decorator.
+This is the console and desktop app we built for the design patterns course. It
+started out as a small "create a ticket, print it" program and grew into
+something with all seven GoF patterns wired together: Factory Method, State,
+Strategy, Observer, Decorator, Command and Adapter.
 
 The idea is simple: a support agent creates a ticket, picks one of three
 categories, gives it a priority, assigns it to someone, and then moves it
@@ -49,7 +49,7 @@ database file is ignored by Git, so it never ends up in a commit.
 ## The menu
 
 ```
-[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [8] History  [0] Exit
+[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [8] History  [9] Notifications  [0] Exit
 ```
 
 - **1** asks for a title and description, then category and priority as numbers.
@@ -67,6 +67,8 @@ database file is ignored by Git, so it never ends up in a commit.
 - **8** shows command history for a ticket (for example `HD-0012`), or all
   actions in the current session when left empty. It also displays the
   persisted activity log for that ticket when available.
+- **9** configures SMS/Email notification channels (`SMSAdapter` /
+  `EmailAdapter`), sends test messages, and prints dispatched notification logs.
 - **0** exits.
 
 Bad input doesn't crash anything. You get a short `Rejected: ...` or a hint and
@@ -139,7 +141,7 @@ src/helpdesk/
   cli/          menu and console printing
   gui/          Tkinter desktop interface (app, dialogs, theme)
   services/     TicketService, AssignmentService (the use cases)
-  patterns/     state, factory, strategy, observer, decorator, command
+  patterns/     state, factory, strategy, observer, decorator, command, adapter
   models/       Ticket, Staff, validators, exceptions, token enums
   repositories/ all the SQL, through Database
   database/     schema, connection helpers, seed
@@ -149,8 +151,8 @@ tests/          pytest suite
 Domain code never imports the CLI or a service, and the only SQL lives in the
 database/repositories layer.
 
-Here are the five patterns with their actual roles, so you can see which class
-plays which part:
+Here are the seven GoF patterns with their actual roles, so you can see which
+class plays which part:
 
 | Pattern | Roles in this project | Files |
 | --- | --- | --- |
@@ -160,6 +162,7 @@ plays which part:
 | Observer | Subject: `TicketEventPublisher`. Observer interface: `TicketObserver`. Concrete Observers: `ConsoleNotificationObserver`, `ActivityLogObserver`. Events are immutable classes in `events.py`. | `patterns/observer/` |
 | Decorator | Component: `TicketObserver`. Base Decorator: `NotificationDecorator`. Concrete Decorators: `LoggingNotificationDecorator`, `UrgentNotificationDecorator`. The stack is assembled in `build_application()`. | `patterns/decorator/`, `main.py` |
 | Command | Interface: `Command`. Concrete commands: `CreateTicketCommand`, `AssignTicketCommand`, `StartProgressCommand`, `ResolveTicketCommand`, `CloseTicketCommand`, `ReopenTicketCommand`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries for CLI `[8] History`. | `patterns/command/`, `cli/menu.py` |
+| Adapter | Target: `NotificationService`. Adapters: `SMSAdapter`, `EmailAdapter`. Adaptees: `LegacySMSClient`, `ExternalEmailClient`. Translates `NotificationService.send(recipient, message)` into provider-specific calls (`dispatch_sms`, `deliver_mail`). | `patterns/adapter/`, `patterns/decorator/notification.py`, `main.py`, `cli/menu.py` |
 
 Two things that look like patterns but aren't: `state_for()` in the state module
 is just a dict lookup to rebuild a state when reading from SQLite (no creator
@@ -191,25 +194,180 @@ This is how the pieces are connected at startup:
 
 ```mermaid
 flowchart TB
-    CLI[ConsoleMenu] --> TS[TicketService]
-    CLI --> AS[AssignmentService]
+    CLI[ConsoleMenu] --> INV[CommandInvoker]
+    INV --> CMD[Command Objects]
+    CMD --> TS[TicketService]
+    CMD --> AS[AssignmentService]
     TS --> TR[TicketRepository]
     AS --> TR
     AS --> SR[StaffRepository]
     TS --> PUB[TicketEventPublisher]
     AS --> PUB
     PUB --> DEC["Logging(Urgent(Console))"]
+    PUB --> UOBS["Urgent(NotificationObserver)"]
     PUB --> ALO[ActivityLogObserver]
     DEC --> CON[ConsoleNotificationObserver]
+    UOBS --> SMSA[SMSAdapter]
+    UOBS --> EMA[EmailAdapter]
+    SMSA --> SMSC[LegacySMSClient]
+    EMA --> EMC[ExternalEmailClient]
     ALO --> AR[ActivityRepository]
     TR --> DB[(SQLite)]
     SR --> DB
     AR --> DB
 ```
 
-`main.py::build_application()` is the only place that knows the concrete
-classes. That's also the only place the decorator stack is assembled, so the
-observers themselves never had to change.
+`main.py::build_services()` (and `build_application()`) is the only place that
+knows the concrete classes. That's also the only place the decorator and
+adapter stacks are assembled, so the observers themselves never had to change.
+
+## Extended Patterns: Command & Adapter
+
+### Command Pattern (`patterns/command/`)
+
+- **Purpose & why selected:** Encapsulates ticket mutations (`Create`, `Assign`,
+  `StartProgress`, `Resolve`, `Close`, `Reopen`) as objects so the CLI does not
+  couple directly to execution/logging details and every successful action is
+  recorded in a session audit trail (`[8] History`).
+- **Participants:**
+  - `Command` (`patterns/command/base_command.py`): abstract command interface
+    (`name`, `description`, `ticket_id`, `execute()`).
+  - Concrete commands (`patterns/command/commands.py`): `CreateTicketCommand`,
+    `AssignTicketCommand`, `StartProgressCommand`, `ResolveTicketCommand`,
+    `CloseTicketCommand`, `ReopenTicketCommand`.
+  - `CommandInvoker` & `CommandRecord` (`patterns/command/invoker.py`): executes
+    commands and appends immutable `CommandRecord` entries to history.
+  - Client / Receivers: `ConsoleMenu` (`cli/menu.py`) builds commands;
+    `TicketService` and `AssignmentService` execute the underlying work.
+- **Trade-offs (why Undo is omitted):** Commands are persisted immediately to
+  SQLite and emit domain events/activity logs. Supporting `undo()` would risk
+  reverting audit history or violating lifecycle rules (BR-1, BR-2, BR-3), so
+  Command is used for decoupling and audit history rather than undo/redo.
+- **Command vs. Strategy:** **Command** encapsulates *what* request/action and
+  parameters to execute and record (`CreateTicketCommand`, `AssignTicketCommand`),
+  whereas **Strategy** encapsulates *how* a swappable algorithm computes a
+  result (`PriorityOrderingStrategy`, `FewestOpenTicketsStrategy`).
+
+```mermaid
+classDiagram
+    class Command {
+        <<abstract>>
+        +name: str
+        +description: str
+        +ticket_id: int | None
+        +execute()*
+    }
+    class CommandRecord {
+        +command_name: str
+        +ticket_id: int | None
+        +description: str
+        +executed_at: datetime
+    }
+    class CommandInvoker {
+        -_history: list~CommandRecord~
+        +execute(command: Command)
+        +get_history(ticket_id) list~CommandRecord~
+        +clear_history()
+    }
+    class CreateTicketCommand
+    class AssignTicketCommand
+    class StartProgressCommand
+    class ResolveTicketCommand
+    class CloseTicketCommand
+    class ReopenTicketCommand
+
+    Command <|-- CreateTicketCommand
+    Command <|-- AssignTicketCommand
+    Command <|-- StartProgressCommand
+    Command <|-- ResolveTicketCommand
+    Command <|-- CloseTicketCommand
+    Command <|-- ReopenTicketCommand
+    CommandInvoker o-- Command : executes
+    CommandInvoker o-- CommandRecord : records
+```
+
+```mermaid
+sequenceDiagram
+    participant CLI as ConsoleMenu
+    participant INV as CommandInvoker
+    participant CMD as CreateTicketCommand
+    participant SVC as TicketService
+
+    CLI->>CMD: CreateTicketCommand(service, ...)
+    CLI->>INV: execute(cmd)
+    INV->>CMD: execute()
+    CMD->>SVC: create_ticket(...)
+    SVC-->>CMD: Ticket
+    CMD-->>INV: Ticket
+    INV->>INV: append CommandRecord
+    INV-->>CLI: Ticket
+```
+
+### Adapter Pattern (`patterns/adapter/`)
+
+- **Purpose & why selected:** Integrates external/legacy SMS and Email
+  providers (`LegacySMSClient`, `ExternalEmailClient`) into the existing
+  notification pipeline without modifying `NotificationObserver` or the
+  provider APIs.
+- **Participants:**
+  - Target (`patterns/decorator/notification.py`): `NotificationService`
+    (`send(recipient, message)`).
+  - Adapters (`patterns/adapter/adapters.py`): `SMSAdapter`, `EmailAdapter`.
+  - Adaptees (`patterns/adapter/providers.py`): `LegacySMSClient`
+    (`dispatch_sms(phone_number, text, sender)`), `ExternalEmailClient`
+    (`deliver_mail(to_address, subject, html_body)`).
+- **Trade-offs (Object Adapter vs. Class Adapter):** Object Adapter via
+  composition (`SMSAdapter` holds `self._client`) was chosen over Class Adapter
+  (multiple inheritance) so adapters can wrap injected/mocked client instances
+  at runtime, validate/normalize recipient aliases, and avoid inheriting
+  provider-specific methods onto `NotificationService`.
+- **Adapter vs. Decorator:** **Adapter** changes an incompatible interface
+  (`dispatch_sms` / `deliver_mail` -> `NotificationService.send`) so two
+  unrelated components can work together, whereas **Decorator** preserves the
+  exact same interface (`TicketObserver.update`) while layering cross-cutting
+  behavior (`LoggingNotificationDecorator`, `UrgentNotificationDecorator`).
+
+```mermaid
+classDiagram
+    class NotificationService {
+        <<abstract>>
+        +send(recipient, message)*
+    }
+    class SMSAdapter {
+        -_client: LegacySMSClient
+        +send(recipient, message)
+    }
+    class EmailAdapter {
+        -_client: ExternalEmailClient
+        +send(recipient, message)
+    }
+    class LegacySMSClient {
+        +dispatch_sms(phone_number, text, sender)
+    }
+    class ExternalEmailClient {
+        +deliver_mail(to_address, subject, html_body)
+    }
+
+    NotificationService <|-- SMSAdapter
+    NotificationService <|-- EmailAdapter
+    SMSAdapter --> LegacySMSClient : delegates via composition
+    EmailAdapter --> ExternalEmailClient : delegates via composition
+```
+
+```mermaid
+sequenceDiagram
+    participant PUB as TicketEventPublisher
+    participant URG as UrgentNotificationDecorator
+    participant OBS as NotificationObserver
+    participant ADP as SMSAdapter
+    participant SMS as LegacySMSClient
+
+    PUB->>URG: update(TicketCreated[HIGH])
+    URG->>OBS: update(event with "[URGENT] " message)
+    OBS->>ADP: send("+15550100000", "[#1] [URGENT] ...")
+    ADP->>SMS: dispatch_sms(phone_number, text, sender)
+    SMS-->>ADP: delivery receipt
+```
 
 ## Database
 
