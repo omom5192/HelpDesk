@@ -1,4 +1,4 @@
-﻿"""Facade pattern package exports."""
+﻿"""Facade tasarım kalıbı paket dışa aktarımları."""
 
 from helpdesk.patterns.facade.helpdesk_facade import HelpDeskFacade
 
