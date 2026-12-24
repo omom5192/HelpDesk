@@ -62,3 +62,16 @@ class TicketStatusChanged(TicketEvent):
     @property
     def description(self) -> str:
         return f"Status changed {self.old_status} -> {self.new_status}"
+
+
+@dataclass(frozen=True)
+class TicketPriorityChanged(TicketEvent):
+    """Öncelik değişikliğini temsil eden değişmez alan olayı."""
+
+    old_priority: str
+    new_priority: str
+
+    @property
+    def description(self) -> str:
+        """Olayın okunabilir öncelik geçiş açıklamasını döndürür."""
+        return f"Priority changed {self.old_priority} -> {self.new_priority}"
