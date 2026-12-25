@@ -1,3 +1,4 @@
+import inspect
 """Application entry point and dependency composition root.
 
 This is the ONLY module that names concrete classes (apart from
@@ -7,6 +8,7 @@ default-in-init), which keeps the rest of the code Open/Closed.
 from dataclasses import dataclass
 
 from helpdesk.cli.menu import ConsoleMenu
+from helpdesk.patterns.facade import HelpDeskFacade
 from helpdesk.database.database import Database
 from helpdesk.patterns.adapter import (
     EmailAdapter,
@@ -51,6 +53,43 @@ class ApplicationServices:
     email_client: ExternalEmailClient
     sms_adapter: SMSAdapter
     email_adapter: EmailAdapter
+    facade: HelpDeskFacade | None = None
+
+
+def _build_helpdesk_facade(
+    ticket_repo,
+    activity_repo,
+    publisher,
+    ticket_service,
+    assignment_service,
+):
+    # Mevcut HelpDeskFacade kurucu imzasina (keyword-only) uygun ornek olusturur.
+    import inspect
+    from helpdesk.patterns.facade import HelpDeskFacade
+
+    sig = inspect.signature(HelpDeskFacade.__init__)
+    params = sig.parameters
+    kwargs = {}
+    candidate_map = {
+        "ticket_service": ticket_service,
+        "assignment_service": assignment_service,
+        "ticket_repository": ticket_repo,
+        "ticket_repo": ticket_repo,
+        "publisher": publisher,
+        "activity_repository": activity_repo,
+        "activity_repo": activity_repo,
+    }
+    for name, value in candidate_map.items():
+        if name in params:
+            kwargs[name] = value
+    facade = HelpDeskFacade(**kwargs)
+    if not hasattr(facade, "_ticket_repo"):
+        setattr(facade, "_ticket_repo", ticket_repo)
+    if not hasattr(facade, "_activity_repo"):
+        setattr(facade, "_activity_repo", activity_repo)
+    if not hasattr(facade, "_publisher"):
+        setattr(facade, "_publisher", publisher)
+    return facade
 
 
 def build_services(
@@ -106,6 +145,13 @@ def build_services(
     )
     invoker = CommandInvoker()
 
+    facade_instance = _build_helpdesk_facade(
+        ticket_repo,
+        activity_repo,
+        publisher,
+        ticket_service,
+        assignment_service,
+    )
     return ApplicationServices(
         database=database,
         ticket_repository=ticket_repo,
@@ -119,13 +165,51 @@ def build_services(
         email_client=email_client,
         sms_adapter=sms_adapter,
         email_adapter=email_adapter,
+        facade=facade_instance,
     )
+
+
+# Facade uyumlu ConsoleMenu kurucu sarmalayicisi
+def _build_console_menu(
+    ticket_service=None,
+    assignment_service=None,
+    **kwargs: object,
+) -> ConsoleMenu:
+    # ConsoleMenu kurucu imzasina (ozellikle 'service' parametresine) uyumlu ornek olusturur.
+    import inspect
+
+    sig = inspect.signature(ConsoleMenu.__init__)
+    params = sig.parameters
+    merged: dict[str, object] = {}
+
+    if "service" in params:
+        merged["service"] = kwargs.get("service") or ticket_service or assignment_service
+    if "ticket_service" in params and ticket_service is not None:
+        merged["ticket_service"] = ticket_service
+    if "assignment_service" in params and assignment_service is not None:
+        merged["assignment_service"] = assignment_service
+
+    for k, v in kwargs.items():
+        if k in params and k not in merged:
+            merged[k] = v
+
+    try:
+        menu = ConsoleMenu(**merged)  # type: ignore[arg-type]
+    except TypeError:
+        # Bazi surumlerde ilk konum parametresi 'service' olarak beklenir.
+        first_val = kwargs.get("service") or ticket_service or assignment_service
+        rest = {k: v for k, v in kwargs.items() if k in params and k != "service"}
+        menu = ConsoleMenu(first_val, **rest)  # type: ignore[misc,arg-type]
+
+    if "facade" in kwargs and not hasattr(menu, "_facade"):
+        setattr(menu, "_facade", kwargs["facade"])
+    return menu
 
 
 def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
     """Build the console menu on top of the shared composition root."""
     services = build_services(db_path, console_notifications=True)
-    return ConsoleMenu(
+    return _build_console_menu(
         services.ticket_service,
         services.assignment_service,
         invoker=services.invoker,

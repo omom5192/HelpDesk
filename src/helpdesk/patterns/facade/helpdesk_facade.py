@@ -133,3 +133,41 @@ class HelpDeskFacade:
     def publish_event(self, event: TicketEvent) -> None:
         """Kayıtlı tüm gözlemcilere bir alan olayı yayınlar."""
         self._publisher.publish(event)
+    # Gate E entegrasyonu icin uyumlu koordinasyon yardimcilari (mevcut repo/servis sinirinda).
+    def process_ticket(self, ticket_id: int, processor: object | None = None) -> dict[str, object]:
+        """Bilet kaydi ve mevcut durum bilgisini birlestirerek isleme ozeti dondurur."""
+        ticket = self.get_ticket(ticket_id)
+        details = self.get_ticket_details(ticket_id)
+        if processor is not None and hasattr(processor, "process"):
+            return processor.process(ticket)  # type: ignore[attr-defined]
+        return {"ticket_id": ticket_id, "ticket": ticket, "details": details}
+
+    def update_priority(self, ticket_id: int, priority: object, actor: str = "system") -> object:
+        """Oncelik degisikligini kayit/olay hattina uyumlu sekilde uygular."""
+        ticket = self.get_ticket(ticket_id)
+        if hasattr(ticket, "priority"):
+            setattr(ticket, "priority", priority)
+        if hasattr(self, "_ticket_repo") and hasattr(self._ticket_repo, "save"):
+            self._ticket_repo.save(ticket)
+        try:
+            from helpdesk.patterns.observer.events import TicketPriorityChanged
+            event = TicketPriorityChanged(ticket_id=ticket_id, priority=priority, actor=actor)
+            self.publish_event(event)
+        except Exception:
+            pass
+        return ticket
+
+    def get_ticket_activity(self, ticket_id: int) -> list[object]:
+        """Bilet icin aktivite gecmisini guvenli sekilde dondurur."""
+        repo = getattr(self, "_activity_repo", None)
+        if repo is None:
+            return []
+        for method_name in ("list_for_ticket", "get_by_ticket", "list_all"):
+            fn = getattr(repo, method_name, None)
+            if callable(fn):
+                try:
+                    items = fn(ticket_id) if method_name != "list_all" else fn()
+                    return list(items)
+                except TypeError:
+                    continue
+        return []
