@@ -1,31 +1,35 @@
-﻿# HelpDesk — Facade, Observer ve Template Method Entegrasyon Raporu (Gate F)
+# HelpDesk - Facade, Observer ve Template Method Entegrasyon Raporu (Gate F)
 
-## 1. Amac ve Kapsam
-Bu rapor, HelpDesk deposunda (omom5192/HelpDesk) Gate F dogrulama ve teslim hazirligi kapsaminda yurutulen entegrasyon, test ve surum kontrolu durumunu ozetler. Rapor, mevcut depo gecmisine ve dogrulama ciktilarina dayanmaktadir.
+## 1. Eklenen Özellikler
+# Gate F kapsamında eklenen temel bileşenler.
+Bu çalışmada mevcut HelpDesk mimarisine birleşik koordinasyon arayüzü olarak `HelpDeskFacade`, öncelik değişikliğini temsil eden `TicketPriorityChanged` olayı ve Template Method iş akışı entegre edilmiştir. CLI katmanındaki `[10] Workflow` ve `[11] Priority` seçenekleri bu yapı üzerinden çalışmaktadır.
 
-## 2. Ekip Rolleri ve Sorumluluk Dagilimi
-- Member 1 (Omair - omom5192@gmail.com): Template Method ve CLI katmani.
-- Member 2 (ABDULAZIZ ALRAAI - sf147bers@gmail.com): Facade, Observer olay akisi (TicketPriorityChanged), test kapsami (tests/test_facade.py, test_facade_template_cli.py) ve ilgili raporlama/entegrasyon calismalari.
-- Member 3 (Abdullrahmaan - amibh284@gmail.com): Islemciler (Processors) ve kayit (Registry) katmani.
+## 2. Neden Facade ve Template Method Seçildi?
+- **Facade:** Servisler (`TicketService`, `AssignmentService`), depolar (`TicketRepository`, `ActivityRepository`), olay yayımcısı (`TicketEventPublisher`) ve bildirim kanalları arasındaki koordinasyonu tek noktada toplamak için seçildi.
+- **Template Method:** Bilet işleme adımlarının (`validate -> classify -> prioritize -> save -> assign -> notify`) sabit sırasını korurken kategoriye özgü kancaları alt sınıflarda ayırmak için seçildi.
 
-## 3. Mimari Entegrasyon ve Depo Durumu
-- HelpDeskFacade (src/helpdesk/patterns/facade/helpdesk_facade.py, src/helpdesk/patterns/facade/__init__.py) ve TicketPriorityChanged Observer olayi (src/helpdesk/patterns/observer/events.py) cekirdek servisler ve CLI katmani ile entegre edilmistir.
-- git fetch origin sonrasinda main ve origin/main arasinda bekleyen birlestirme veya gonderilmemis commit bulunmamaktadir (a492918 hizasinda guncel).
-- Yardimci betikler olan update_w3.py ve .vscode/update_w3.py calisma agacinda takip edilmeyen (??) durumda birakilmis; surume dahil edilmemistir.
-- Not: src/helpdesk/main.py uzerindeki olasi kullanilmayan ice aktarma (import inspect) temizligi ve README.md son bolum guncellemesi bu rapor olusturulurken henuz commit'lenmemistir.
+## 3. HelpDesk İçindeki Uygulama Yapısı
+- **Facade:** `src/helpdesk/patterns/facade/helpdesk_facade.py`, `src/helpdesk/patterns/facade/__init__.py` (`process_ticket(ticket_id, processor=None)` ve `update_priority(ticket_id, priority, actor="system")` dahil)
+- **Observer olayı:** `TicketPriorityChanged` (`src/helpdesk/patterns/observer/events.py`, `frozen=True`)
+- **Template Method:** `TicketProcessor`, `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`, `PROCESSOR_REGISTRY`
+- **Composition root:** `src/helpdesk/main.py` (`ApplicationServices.facade`, `build_services`, `build_application`; `inspect.signature` kontrolleri aktif olarak kullanılmaktadır)
+- **CLI:** `src/helpdesk/cli/menu.py` (`[10] Workflow`, `[11] Priority`)
 
-## 4. Test ve Dogrulama Sonuclari
-- Tam test paketi (.venv\Scripts\python.exe -m pytest -q): 272 passed, 7 skipped (son dogrulamalarda 9.23s, 10.67s ve 9.25s).
-- Facade ve CLI odakli testler (tests/test_facade.py, tests/test_facade_template_cli.py): 11 passed in 1.11s.
+## 4. Projedeki Avantajları
+- Üst katmanların alt servislere doğrudan ve dağınık bağımlılığı azaldı; SQL mantığı Facade içine taşınmadı.
+- Mevcut Factory Method, Strategy, State, Observer/Decorator, Command ve Adapter yapıları bozulmadan korundu.
+- Ortama özgü `update_w3.py` ve `.vscode/update_w3.py` dosyaları Git takibi dışında bırakıldı.
 
-## 5. Git Katki Metrikleri (--all Kumulatif)
-Asagidaki degerler git log --all --numstat ciktisina dayali kumulatif satir istatistikleridir; tekrarlanan duzenlemeleri ve dokuman/rapor dosyalarini kapsar, tek bir gune ozgu net katki metrigi degildir:
+## 5. Facade ve Benzer Kalıpların (Adapter) Farkı
+- **Adapter:** Uyumsuz bir arayüzü hedef arayüze çevirir (örneğin SMS/E-posta istemci adaptörleri).
+- **Facade:** Birden fazla alt sistemi tek bir üst düzey koordinasyon arayüzü arkasında birleştirir.
 
-| Uye | Eklenen (Add) | Silinen (Del) | Net (Add - Del) |
-| :--- | :---: | :---: | :---: |
-| Omair | 7.977 | 2.703 | 5.274 |
-| ABDULAZIZ ALRAAI | 2.331 | 103 | 2.228 |
-| Abdullrahmaan | 2.317 | 114 | 2.203 |
+## 6. Template Method ve Strategy Kalıplarının Farkı
+- **Template Method:** Kalıtım tabanlı sabit bir iş akışı iskeleti tanımlar ve adım kancalarını alt sınıflara bırakır.
+- **Strategy:** Çalışma zamanında değiştirilebilen alternatif algoritmaları (örneğin sıralama veya atama stratejileri) kapsüller.
 
-## 6. Sonuc
-Cekirdek entegrasyon ve test dogrulamalari (272 passed, 7 skipped) Gate F icin tam durumdadir. Bu raporun ve istege bagli README.md / src/helpdesk/main.py duzenlemelerinin commit edilip origin/main uzerine gonderilmesinin ardindan pytest -q ile son teyit alinmasi onerilir.
+## 7. Doğrulama ve Katkı Özeti
+# Not: Sayılar mevcut depo ve test çıktılarına dayanmaktadır.
+- **Tam test paketi:** `272 passed, 7 skipped` (referans başlangıç değeri `253 passed, 7 skipped` idi).
+- **Odaklı testler (`test_facade.py`, `test_template_method.py`, `test_facade_template_cli.py`):** `14 passed`.
+- **Git `--all` kümülatif net satırlar:** Omair `5.274`, ABDULAZIZ ALRAAI `2.228`, Abdullrahmaan `2.203`.

@@ -49,7 +49,7 @@ database file is ignored by Git, so it never ends up in a commit.
 ## The menu
 
 ```
-[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [8] History  [9] Notifications  [0] Exit
+[1] Create  [2] List  [3] View  [4] Ordering  [5] Assign  [6] Workloads  [7] Transition  [8] History  [9] Notifications  [10] Workflow  [11] Priority  [0] Exit
 ```
 
 - **1** asks for a title and description, then category and priority as numbers.
@@ -141,7 +141,7 @@ src/helpdesk/
   cli/          menu and console printing
   gui/          Tkinter desktop interface (app, dialogs, theme)
   services/     TicketService, AssignmentService (the use cases)
-  patterns/     state, factory, strategy, observer, decorator, command, adapter
+  patterns/     state, factory, strategy, observer, decorator, command, adapter, facade, template_method
   models/       Ticket, Staff, validators, exceptions, token enums
   repositories/ all the SQL, through Database
   database/     schema, connection helpers, seed
@@ -428,7 +428,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **258 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **272 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -479,7 +479,7 @@ at M3 completion).
 
 **M4 - Command pattern.** Added the `Command` interface, `CommandInvoker`,
 immutable `CommandRecord` history entries, six concrete ticket commands,
-CLI `[8] History`, and integration tests. The current suite runs **258 passed,
+CLI `[8] History`, and integration tests. The current suite runs **272 passed,
 7 skipped**.
 
 ## Son Durum ve Dogrulama (Gate F)
