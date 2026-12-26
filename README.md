@@ -481,3 +481,6 @@ at M3 completion).
 immutable `CommandRecord` history entries, six concrete ticket commands,
 CLI `[8] History`, and integration tests. The current suite runs **258 passed,
 7 skipped**.
+
+## Son Durum ve Dogrulama (Gate F)
+HelpDeskFacade ve Observer olay akisi mevcut cekirdek servisler ile CLI katmanina entegre edildi; tests/test_facade.py ve test_facade_template_cli.py kapsamindaki dogrulamalarin ardindan tam test paketi 272 passed, 7 skipped sonucuyla tamamlandi. Depo main dali ile guncel tutulmus olup update_w3.py ve .vscode/update_w3.py yardimci dosyalari surum kontrolu disinda birakilmistir.
