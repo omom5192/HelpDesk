@@ -28,6 +28,7 @@ from helpdesk.patterns.decorator.notification import NotificationService
 from helpdesk.patterns.decorator.notification_decorators import (
     UrgentNotificationDecorator,
 )
+from helpdesk.patterns.facade import HelpDeskFacade
 from helpdesk.patterns.observer.observers import (
     NotificationObserver,
     TicketObserver,
@@ -78,6 +79,7 @@ class ConsoleMenu:
         sms_adapter: SMSAdapter | None = None,
         email_adapter: EmailAdapter | None = None,
         activity_repository: ActivityRepository | None = None,
+        facade: HelpDeskFacade | None = None,
     ) -> None:
         self._service = service
         self._assignment = assignment_service
@@ -92,6 +94,21 @@ class ConsoleMenu:
             self._email_client, default_email="support@helpdesk.local"
         )
         self._activity = activity_repository
+        self._facade = facade
+        if (
+            self._facade is None
+            and service is not None
+            and assignment_service is not None
+            and getattr(service, "_tickets", None) is not None
+            and self._publisher is not None
+        ):
+            self._facade = HelpDeskFacade(
+                ticket_service=service,
+                assignment_service=assignment_service,
+                ticket_repository=service._tickets,
+                publisher=self._publisher,
+                activity_repository=activity_repository,
+            )
         self._sms_observer: TicketObserver | None = None
         self._sms_recipient: str | None = None
         self._email_observer: TicketObserver | None = None
@@ -102,8 +119,9 @@ class ConsoleMenu:
         while True:
             print(
                 "\n[1] Create  [2] List  [3] View  [4] Ordering  "
-                "[5] Assign  [6] Workloads  [7] Transition  [8] History  "
-                "[9] Notifications  [0] Exit"
+                "[5] Assign  [6] Workloads  [7] Transition  "
+                "[8] History  [9] Notifications  [10] Workflow  "
+                "[11] Priority  [0] Exit"
             )
             choice = _read_menu_choice()
             try:
@@ -125,6 +143,10 @@ class ConsoleMenu:
                     self._handle_history()
                 elif choice == "9":
                     self._handle_notifications()
+                elif choice == "10":
+                    self._handle_process_workflow()
+                elif choice == "11":
+                    self._handle_update_priority()
                 elif choice == "0":
                     print("Bye.")
                     return
@@ -325,6 +347,60 @@ class ConsoleMenu:
                 for item in persisted:
                     stamp = item.created_at.strftime("%Y-%m-%d %H:%M:%S")
                     print(f"  - [{stamp}] {item.action}: {item.description or ''}")
+
+    def _handle_process_workflow(self) -> None:
+        if self._facade is None:
+            print("Workflow facade is not configured.")
+            return
+        title = input("Title: ")
+        description = input("Description (min 10 chars): ")
+        category = self._ask_choice(
+            "Category", {"1": "TECHNICAL", "2": "ACCOUNT", "3": "HARDWARE"}
+        )
+        raw_priority = input(
+            "Priority [LOW/MEDIUM/HIGH/CRITICAL] (empty = auto): "
+        ).strip()
+        deadline = self._ask_optional_date(
+            "Deadline (YYYY-MM-DD HH:MM, empty = none): "
+        )
+        fields = self._ask_category_fields(category)
+        raw_staff = input("Staff id (empty = AUTO): ").strip()
+        staff_id: int | None = None
+        if raw_staff:
+            try:
+                staff_id = int(raw_staff)
+            except ValueError:
+                print(f"Not a staff id: {raw_staff!r} - nothing changed.")
+                return
+
+        ticket = self._facade.process_ticket(
+            title=title,
+            description=description,
+            category=category,
+            priority=raw_priority or None,
+            deadline=deadline,
+            staff_id=staff_id,
+            **fields,
+        )
+        print(
+            f"Processed ticket HD-{ticket.id:04d} "
+            f"[{ticket.status_code}/{ticket.priority}] -> staff #{ticket.assigned_staff_id}"
+        )
+
+    def _handle_update_priority(self) -> None:
+        if self._facade is None:
+            print("Facade is not configured.")
+            return
+        ticket_id = parse_ticket_code(input("Ticket code (HD-<id>): "))
+        if ticket_id is None:
+            print("Use the HD-<id> form.")
+            return
+        priority = self._ask_choice(
+            "New priority",
+            {"1": "LOW", "2": "MEDIUM", "3": "HIGH", "4": "CRITICAL"},
+        )
+        ticket = self._facade.update_priority(ticket_id, priority)
+        print(f"Updated HD-{ticket.id:04d} priority -> {ticket.priority}.")
 
     @staticmethod
     def _ask_choice(label: str, options: dict[str, str]) -> str:
