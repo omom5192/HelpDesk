@@ -1,6 +1,6 @@
 import logging
 
-﻿"""HelpDeskFacade - HelpDesk alt sistemlerini koordine eden birleşik giriş noktası."""
+"""HelpDeskFacade - HelpDesk alt sistemlerini koordine eden birleşik giriş noktası."""
 
 from datetime import datetime
 from typing import Any
