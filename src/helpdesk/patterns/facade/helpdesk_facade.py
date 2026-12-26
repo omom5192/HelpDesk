@@ -1,3 +1,5 @@
+import logging
+
 ﻿"""HelpDeskFacade - HelpDesk alt sistemlerini koordine eden birleşik giriş noktası."""
 
 from datetime import datetime
@@ -22,6 +24,9 @@ from helpdesk.services.ticket_service import TicketService
 
 
 # Facade: Alt sistem karmaşıklığını tek bir üst düzey arayüz arkasında toplar.
+logger = logging.getLogger(__name__)
+
+
 class HelpDeskFacade:
     """Alt sistem koordinasyon karmaşıklığını gizleyen birleşik üst düzey arayüz.
 
@@ -154,7 +159,10 @@ class HelpDeskFacade:
             event = TicketPriorityChanged(ticket_id=ticket_id, priority=priority, actor=actor)
             self.publish_event(event)
         except Exception:
-            pass
+            logger.exception(
+                "TicketPriorityChanged olayi yayinlanamadi; ticket_id=%s",
+                ticket_id,
+            )
         return ticket
 
     def get_ticket_activity(self, ticket_id: int) -> list[object]:
