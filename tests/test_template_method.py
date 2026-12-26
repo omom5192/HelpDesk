@@ -4,7 +4,12 @@ import pytest
 
 from helpdesk.models.exceptions import ValidationError
 from helpdesk.patterns.decorator.notification import NotificationService
-from helpdesk.patterns.template_method import TicketProcessor
+from helpdesk.patterns.template_method import (
+    AccountTicketProcessor,
+    HardwareTicketProcessor,
+    PROCESSOR_REGISTRY,
+    TicketProcessor,
+)
 
 
 class RecordingNotificationChannel(NotificationService):
@@ -105,3 +110,98 @@ def test_validation_failure_aborts_before_saving_or_notifying(
     assert service.list_tickets() == []
     assert channel.sent == []
     assert recording_observer.received == []
+
+
+def test_account_processor_elevates_lockout_tickets(
+    service, assignment, staff_repository
+):
+    staff_repository.add("Omar Kassab")
+    channel = RecordingNotificationChannel()
+    processor = AccountTicketProcessor(service, assignment, channel)
+
+    lockout = processor.process(
+        title="Portal login issue",
+        description="User account is locked after failed password attempts.",
+        affected_account="student.ali",
+    )
+    assert lockout.priority == "CRITICAL"
+    assert processor.last_result is not None
+    assert processor.last_result.classification == "ACCOUNT:LOCKOUT"
+    assert processor.last_result.escalation_targets == ("IDENTITY_ADMIN",)
+
+    standard = processor.process(
+        title="Role request",
+        description="Requesting read-only dashboard access for finance.",
+        affected_account="staff.lina",
+    )
+    assert standard.priority == "HIGH"
+    assert processor.last_result is not None
+    assert processor.last_result.classification == "ACCOUNT:ACCESS"
+    assert processor.last_result.escalation_targets == ("ACCOUNT_SUPPORT",)
+
+
+def test_hardware_processor_normalizes_asset_tag_and_prioritizes_outages(
+    service, assignment, staff_repository
+):
+    staff_repository.add("Rima Aziz")
+    channel = RecordingNotificationChannel()
+    processor = HardwareTicketProcessor(service, assignment, channel)
+
+    urgent = processor.process(
+        title="Rack UPS offline",
+        description="Backup battery in server room is offline and beeping.",
+        asset_tag="pc-4021",
+        location="Server Room B",
+    )
+    assert urgent.asset_tag == "PC-4021"
+    assert urgent.priority == "HIGH"
+    assert processor.last_result is not None
+    assert processor.last_result.classification == "HARDWARE:CRITICAL_ASSET"
+
+    routine = processor.process(
+        title="Loose mouse cable",
+        description="Lab workstation mouse cable is intermittently loose.",
+        asset_tag="PC-1100",
+        location="Lab 2",
+    )
+    assert routine.priority == "LOW"
+    assert processor.last_result is not None
+    assert processor.last_result.classification == "HARDWARE:STANDARD"
+
+
+def test_explicit_priority_overrides_processor_default(
+    service, assignment, staff_repository
+):
+    staff_repository.add("Dana Nasser")
+    processor = HardwareTicketProcessor(service, assignment)
+
+    ticket = processor.process(
+        title="Monitor flicker",
+        description="Dean office monitor flickers during presentations.",
+        priority="critical",
+        asset_tag="PC-9001",
+        location="Dean Office",
+    )
+    assert ticket.priority == "CRITICAL"
+
+
+def test_processor_registry_integrates_with_observer_and_strategy(
+    service, assignment, staff_repository, recording_observer
+):
+    s1 = staff_repository.add("Staff One")
+    s2 = staff_repository.add("Staff Two")
+
+    t1 = PROCESSOR_REGISTRY["TECHNICAL"](service, assignment).process(
+        title="Email bounce",
+        description="Mail gateway rejects external relay requests.",
+        component="email",
+    )
+    t2 = PROCESSOR_REGISTRY["ACCOUNT"](service, assignment).process(
+        title="Access request",
+        description="Need standard VPN portal access enabled.",
+        affected_account="new.user",
+    )
+
+    assert {t1.assigned_staff_id, t2.assigned_staff_id} == {s1.id, s2.id}
+    assert recording_observer.names.count("TicketCreated") == 2
+    assert recording_observer.names.count("StaffAssignedEvent") == 2

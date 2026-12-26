@@ -1,19 +1,20 @@
-import logging
-
 """HelpDeskFacade - HelpDesk alt sistemlerini koordine eden birleşik giriş noktası."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+from helpdesk.models.exceptions import InvalidTicketTypeError
 from helpdesk.models.ticket import Ticket
+from helpdesk.models.validators import validate_priority
 from helpdesk.patterns.decorator.notification import (
     ConsoleNotificationService,
     NotificationService,
 )
-from helpdesk.patterns.observer.events import TicketEvent
+from helpdesk.patterns.observer.events import TicketEvent, TicketPriorityChanged
 from helpdesk.patterns.observer.publisher import TicketEventPublisher
 from helpdesk.patterns.strategy.assignment_strategies import AssignmentStrategy
 from helpdesk.patterns.strategy.ordering_strategies import TicketOrderingStrategy
+from helpdesk.patterns.template_method import PROCESSOR_REGISTRY
 from helpdesk.repositories.activity_repository import (
     ActivityRecord,
     ActivityRepository,
@@ -24,9 +25,6 @@ from helpdesk.services.ticket_service import TicketService
 
 
 # Facade: Alt sistem karmaşıklığını tek bir üst düzey arayüz arkasında toplar.
-logger = logging.getLogger(__name__)
-
-
 class HelpDeskFacade:
     """Alt sistem koordinasyon karmaşıklığını gizleyen birleşik üst düzey arayüz.
 
@@ -77,6 +75,42 @@ class HelpDeskFacade:
             **category_fields,
         )
 
+    def process_ticket(
+        self,
+        *,
+        title: str,
+        description: str,
+        category: str,
+        priority: str | None = None,
+        deadline: datetime | None = None,
+        staff_id: int | None = None,
+        auto_assign: bool = True,
+        notify_recipient: str | None = None,
+        **category_fields: Any,
+    ) -> Ticket:
+        """Run the full Template Method workflow for the ticket's category."""
+        canonical = (category or "").strip().upper()
+        processor_cls = PROCESSOR_REGISTRY.get(canonical)
+        if processor_cls is None:
+            raise InvalidTicketTypeError(
+                f"Category must be one of: {', '.join(sorted(PROCESSOR_REGISTRY))}"
+            )
+        processor = processor_cls(
+            self._tickets,
+            self._assignments,
+            self._notification_service,
+        )
+        return processor.process(
+            title=title,
+            description=description,
+            priority=priority,
+            deadline=deadline,
+            staff_id=staff_id,
+            auto_assign=auto_assign,
+            notify_recipient=notify_recipient,
+            **category_fields,
+        )
+
     # ---- Atama ve yaşam döngüsü durumu --------------------------------------
 
     def assign_ticket(
@@ -90,6 +124,28 @@ class HelpDeskFacade:
     ) -> Ticket:
         """TicketService üzerinden State kalıbı yaşam döngüsü geçişini uygular."""
         return self._tickets.transition(ticket_id, action, note=note)
+
+    def update_priority(self, ticket_id: int, priority: str) -> Ticket:
+        """Validate and update a ticket's priority, notifying observers."""
+        canonical = validate_priority(priority)
+        ticket = self._ticket_repo.get(ticket_id)
+        old_priority = ticket.priority
+        if old_priority == canonical:
+            return ticket
+
+        now = datetime.now(UTC)
+        ticket.priority = canonical
+        ticket.updated_at = now
+        self._ticket_repo.save(ticket)
+        self._publisher.publish(
+            TicketPriorityChanged(
+                ticket_id=ticket.id,  # type: ignore[arg-type]
+                occurred_at=now,
+                old_priority=old_priority,
+                new_priority=canonical,
+            )
+        )
+        return ticket
 
     # ---- Sorgulama ve çalışma zamanı strateji yapılandırması -----------------
 
@@ -121,6 +177,12 @@ class HelpDeskFacade:
         """Personel iş yükü özetini (id, ad, açık talep sayısı) döndürür."""
         return self._assignments.candidate_overview()
 
+    def get_ticket_activity(self, ticket_id: int) -> list[ActivityRecord]:
+        self._tickets.get_ticket(ticket_id)
+        if self._activity_repo is None:
+            return []
+        return self._activity_repo.list_for(ticket_id)
+
     def set_ordering_strategy(self, strategy: TicketOrderingStrategy) -> None:
         """Çalışma zamanında talep sıralama stratejisini değiştirir."""
         self._tickets.set_ordering_strategy(strategy)
@@ -138,44 +200,3 @@ class HelpDeskFacade:
     def publish_event(self, event: TicketEvent) -> None:
         """Kayıtlı tüm gözlemcilere bir alan olayı yayınlar."""
         self._publisher.publish(event)
-    # Gate E entegrasyonu icin uyumlu koordinasyon yardimcilari (mevcut repo/servis sinirinda).
-    def process_ticket(self, ticket_id: int, processor: object | None = None) -> dict[str, object]:
-        """Bilet kaydi ve mevcut durum bilgisini birlestirerek isleme ozeti dondurur."""
-        ticket = self.get_ticket(ticket_id)
-        details = self.get_ticket_details(ticket_id)
-        if processor is not None and hasattr(processor, "process"):
-            return processor.process(ticket)  # type: ignore[attr-defined]
-        return {"ticket_id": ticket_id, "ticket": ticket, "details": details}
-
-    def update_priority(self, ticket_id: int, priority: object, actor: str = "system") -> object:
-        """Oncelik degisikligini kayit/olay hattina uyumlu sekilde uygular."""
-        ticket = self.get_ticket(ticket_id)
-        if hasattr(ticket, "priority"):
-            setattr(ticket, "priority", priority)
-        if hasattr(self, "_ticket_repo") and hasattr(self._ticket_repo, "save"):
-            self._ticket_repo.save(ticket)
-        try:
-            from helpdesk.patterns.observer.events import TicketPriorityChanged
-            event = TicketPriorityChanged(ticket_id=ticket_id, priority=priority, actor=actor)
-            self.publish_event(event)
-        except Exception:
-            logger.exception(
-                "TicketPriorityChanged olayi yayinlanamadi; ticket_id=%s",
-                ticket_id,
-            )
-        return ticket
-
-    def get_ticket_activity(self, ticket_id: int) -> list[object]:
-        """Bilet icin aktivite gecmisini guvenli sekilde dondurur."""
-        repo = getattr(self, "_activity_repo", None)
-        if repo is None:
-            return []
-        for method_name in ("list_for_ticket", "get_by_ticket", "list_all"):
-            fn = getattr(repo, method_name, None)
-            if callable(fn):
-                try:
-                    items = fn(ticket_id) if method_name != "list_all" else fn()
-                    return list(items)
-                except TypeError:
-                    continue
-        return []

@@ -16,8 +16,15 @@ def test_facade_methods_available(tmp_path) -> None:
 def test_ticket_activity_returns_list(tmp_path) -> None:
     db_file = tmp_path / "activity_check.db"
     services = build_services(str(db_file))
-    records = services.facade.get_ticket_activity(1)
+    ticket = services.facade.create_ticket(
+        title="Activity check",
+        description="Verify get_ticket_activity returns stored records.",
+        category="TECHNICAL",
+        component="email",
+    )
+    records = services.facade.get_ticket_activity(ticket.id)
     assert isinstance(records, list)
+    assert len(records) >= 1
 
 
 def test_missing_ticket_raises_on_process(tmp_path) -> None:
