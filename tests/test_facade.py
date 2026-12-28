@@ -152,3 +152,90 @@ def test_facade_can_switch_ordering_strategy(facade):
     ordered = facade.list_tickets()
 
     assert ordered[0].title == "Urgent deadline"
+
+
+def test_facade_updates_priority_and_notifies_observers(
+    facade, recording_observer
+):
+    ticket = facade.create_ticket(
+        title="Monitor stand loose",
+        description="Desk monitor arm needs tightening in lab.",
+        category="HARDWARE",
+        asset_tag="PC-1200",
+        location="Lab 1",
+    )
+    assert ticket.priority == "LOW"
+
+    updated = facade.update_priority(ticket.id, "critical")
+    assert updated.priority == "CRITICAL"
+    assert facade.get_ticket(ticket.id).priority == "CRITICAL"
+    assert "TicketPriorityChanged" in recording_observer.names
+    assert any(
+        record.action == "TicketPriorityChanged"
+        for record in facade.get_ticket_activity(ticket.id)
+    )
+
+    # Same priority is a clean no-op without duplicate event emission
+    count_before = len(recording_observer.received)
+    facade.update_priority(ticket.id, "CRITICAL")
+    assert len(recording_observer.received) == count_before
+
+
+def test_facade_processes_ticket_via_template_method_and_coordinates_notify(
+    facade, staff_repository
+):
+    staff_repository.add("Basel Samir")
+    ticket = facade.process_ticket(
+        title="DB lock contention",
+        description="Database reporting queries timing out under load.",
+        category="TECHNICAL",
+        component="database",
+        notify_recipient="oncall-dba",
+    )
+
+    assert ticket.priority == "HIGH"
+    assert ticket.assigned_staff_id == 1
+    assert facade._notification_service.sent == [
+        (
+            "oncall-dba",
+            f"[Workflow:TECHNICAL:DATABASE] Ticket #{ticket.id} (HIGH) assigned to staff #1",
+        )
+    ]
+
+    facade.notify("ops", "Manual escalation notice")
+    assert len(facade._notification_service.sent) == 2
+
+
+def test_facade_handles_invalid_operations_with_domain_exceptions(
+    facade, staff_repository
+):
+    staff_repository.add("Dana Nasser")
+
+    with pytest.raises(NotFoundError):
+        facade.get_ticket(9999)
+
+    with pytest.raises(InvalidTicketTypeError):
+        facade.process_ticket(
+            title="Unsupported category",
+            description="Trying to process a non-existent category.",
+            category="SOFTWARE",
+        )
+
+    ticket = facade.create_ticket(
+        title="Keyboard issue",
+        description="Several keys stopped registering on workstation.",
+        category="HARDWARE",
+        asset_tag="PC-3333",
+        location="Room 12",
+    )
+
+    with pytest.raises(ValidationError, match="Priority"):
+        facade.update_priority(ticket.id, "SUPER_URGENT")
+
+    with pytest.raises(InvalidTransitionError, match="resolved first"):
+        facade.update_status(ticket.id, "IN_PROGRESS")
+        facade.update_status(ticket.id, "CLOSED")
+
+    facade.update_status(ticket.id, "RESOLVED", note="Replaced keyboard")
+    with pytest.raises(DomainError, match="Cannot assign a RESOLVED ticket"):
+        facade.assign_ticket(ticket.id)
