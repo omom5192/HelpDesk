@@ -1,9 +1,9 @@
 # HelpDesk - ticket management system
 
-This is the console and desktop app we built for the design patterns course. It
-started out as a small "create a ticket, print it" program and grew into
-something with all seven GoF patterns wired together: Factory Method, State,
-Strategy, Observer, Decorator, Command and Adapter.
+This is the console app we built for the design patterns course. It started out
+as a small "create a ticket, print it" program and grew into something with
+nine GoF patterns actually wired together: Factory Method, State, Strategy,
+Observer, Decorator, Command, Adapter, Facade, and Template Method.
 
 The idea is simple: a support agent creates a ticket, picks one of three
 categories, gives it a priority, assigns it to someone, and then moves it
@@ -163,6 +163,7 @@ class plays which part:
 | Decorator | Component: `TicketObserver`. Base Decorator: `NotificationDecorator`. Concrete Decorators: `LoggingNotificationDecorator`, `UrgentNotificationDecorator`. The stack is assembled in `build_application()`. | `patterns/decorator/`, `main.py` |
 | Command | Interface: `Command`. Concrete commands: `CreateTicketCommand`, `AssignTicketCommand`, `StartProgressCommand`, `ResolveTicketCommand`, `CloseTicketCommand`, `ReopenTicketCommand`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries for CLI `[8] History`. | `patterns/command/`, `cli/menu.py` |
 | Adapter | Target: `NotificationService`. Adapters: `SMSAdapter`, `EmailAdapter`. Adaptees: `LegacySMSClient`, `ExternalEmailClient`. Translates `NotificationService.send(recipient, message)` into provider-specific calls (`dispatch_sms`, `deliver_mail`). | `patterns/adapter/`, `patterns/decorator/notification.py`, `main.py`, `cli/menu.py` |
+| Template Method | Abstract Class: `TicketProcessor` (`process()` defines `validate -> classify -> prioritize -> save -> assign -> notify`). Concrete Classes: `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`. | `patterns/template_method/`, `patterns/facade/` |
 
 Two things that look like patterns but aren't: `state_for()` in the state module
 is just a dict lookup to rebuild a state when reading from SQLite (no creator
@@ -446,6 +447,7 @@ rejection message to check. The manual walkthrough above is the manual test plan
 | `test_gui_formatting.py` | GUI table rows, deadline parsing, search and assignee labels. |
 | `test_command.py` | Command interface, concrete ticket commands, invoker history and argument validation. |
 | `test_adapter.py`, `test_cli_command_adapter.py` | Notification adapters, CLI command-history flow and notification-channel integration. |
+| `test_template_method.py` | `TicketProcessor` ABC, 6-step execution order, `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`, validation abort, and service/observer integration. |
 | `test_cli_parsing.py`, `test_smoke.py`, `test_exceptions.py` | Menu input, startup and error types. |
 
 GitHub Actions runs the same suite on `windows-latest` with Python 3.13
