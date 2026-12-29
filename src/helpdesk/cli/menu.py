@@ -403,6 +403,19 @@ class ConsoleMenu:
         print(f"Updated HD-{ticket.id:04d} priority -> {ticket.priority}.")
 
     @staticmethod
+    def _ask_category_fields(category: str) -> dict[str, str]:
+        """Ask the mandatory category-specific fields for the workflow handler."""
+        fields: dict[str, str] = {}
+        if category == "TECHNICAL":
+            fields["component"] = input("Component (network/email/...): ").strip()
+        elif category == "ACCOUNT":
+            fields["affected_account"] = input("Affected account: ").strip()
+        else:
+            fields["asset_tag"] = input("Asset tag (PC-1234): ").strip()
+            fields["location"] = input("Location: ").strip()
+        return fields
+
+    @staticmethod
     def _ask_choice(label: str, options: dict[str, str]) -> str:
         menu = ", ".join(f"[{key}] {value}" for key, value in options.items())
         while True:
