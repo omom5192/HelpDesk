@@ -219,6 +219,7 @@ def build_application(db_path: str = "helpdesk.db") -> ConsoleMenu:
         sms_adapter=services.sms_adapter,
         email_adapter=services.email_adapter,
         activity_repository=services.activity_repository,
+        facade=services.facade,  # Paylasilan facade ornegini menuye aktar
     )
 
 

@@ -1,6 +1,9 @@
-# Facade ve CLI entegrasyon testleri
+﻿# Facade ve CLI entegrasyon testleri
 import pytest
+
+from helpdesk import main as main_module
 from helpdesk.main import build_application, build_services
+from helpdesk.models.exceptions import InvalidTicketTypeError, NotFoundError
 
 
 def test_facade_methods_available(tmp_path) -> None:
@@ -27,19 +30,22 @@ def test_ticket_activity_returns_list(tmp_path) -> None:
     assert len(records) >= 1
 
 
-def test_missing_ticket_raises_on_process(tmp_path) -> None:
-    # Var olmayan bilette sessiz gecmek yerine mevcut hata davranisini koru
-    db_file = tmp_path / "missing_ticket.db"
+def test_process_ticket_rejects_unknown_category(tmp_path) -> None:
+    db_file = tmp_path / "invalid_category.db"
     services = build_services(str(db_file))
-    with pytest.raises(Exception):
-        services.facade.process_ticket(999999)
+    with pytest.raises(InvalidTicketTypeError):
+        services.facade.process_ticket(
+            title="Unknown category",
+            description="Workflow should reject a category with no processor.",
+            category="UNKNOWN",
+        )
 
 
 def test_priority_update_on_missing_ticket_raises(tmp_path) -> None:
     db_file = tmp_path / "missing_priority.db"
     services = build_services(str(db_file))
-    with pytest.raises(Exception):
-        services.facade.update_priority(999999, "HIGH", actor="cli")
+    with pytest.raises(NotFoundError):
+        services.facade.update_priority(999999, "HIGH")
 
 
 def test_application_menu_initialization(tmp_path) -> None:
@@ -49,10 +55,19 @@ def test_application_menu_initialization(tmp_path) -> None:
     assert callable(getattr(menu, "run", None))
 
 
+def test_build_application_reuses_composition_root_facade(tmp_path, monkeypatch) -> None:
+    db_file = tmp_path / "menu_facade.db"
+    services = build_services(str(db_file))
+    monkeypatch.setattr(
+        main_module,
+        "build_services",
+        lambda *args, **kwargs: services,
+    )
+    menu = main_module.build_application(str(db_file))
+    assert menu._facade is services.facade
+
+
 def test_services_share_same_publisher(tmp_path) -> None:
-    # Facade ile servislerin ayni event hattina bagli kaldigini kontrol et
     db_file = tmp_path / "publisher_check.db"
     services = build_services(str(db_file))
-    facade_pub = getattr(services.facade, "_publisher", None)
-    if facade_pub is not None:
-        assert facade_pub is services.publisher
+    assert services.facade._publisher is services.publisher
