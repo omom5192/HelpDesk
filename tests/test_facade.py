@@ -13,6 +13,7 @@ from helpdesk.models.exceptions import (
 )
 from helpdesk.patterns.decorator.notification import NotificationService
 from helpdesk.patterns.facade import HelpDeskFacade
+from helpdesk.patterns.observer.events import TicketPriorityChanged
 from helpdesk.patterns.observer.observers import ActivityLogObserver
 from helpdesk.patterns.strategy.ordering_strategies import DeadlineOrderingStrategy
 
@@ -239,3 +240,80 @@ def test_facade_handles_invalid_operations_with_domain_exceptions(
     facade.update_status(ticket.id, "RESOLVED", note="Replaced keyboard")
     with pytest.raises(DomainError, match="Cannot assign a RESOLVED ticket"):
         facade.assign_ticket(ticket.id)
+
+
+def test_facade_update_priority_persists_and_publishes_event(
+    facade, recording_observer
+):
+    ticket = facade.create_ticket(
+        title="Printer offline",
+        description="Lobby laser printer shows offline error.",
+        category="TECHNICAL",
+        component="printer",
+        priority="LOW",
+    )
+    before = len(recording_observer.received)
+
+    updated = facade.update_priority(ticket.id, " high ")
+
+    assert updated.priority == "HIGH"
+    assert facade.get_ticket(ticket.id).priority == "HIGH"
+    new_events = recording_observer.received[before:]
+    priority_events = [
+        event
+        for event in new_events
+        if isinstance(event, TicketPriorityChanged)
+    ]
+    assert len(priority_events) == 1
+    event = priority_events[0]
+    assert event.ticket_id == ticket.id
+    assert event.old_priority == "LOW"
+    assert event.new_priority == "HIGH"
+    assert event.message == "Priority changed LOW -> HIGH"
+
+
+def test_facade_update_priority_unchanged_is_noop(facade, recording_observer):
+    ticket = facade.create_ticket(
+        title="Mail delay",
+        description="Outbound queue delayed on edge node.",
+        category="TECHNICAL",
+        component="email",
+        priority="MEDIUM",
+    )
+    before = len(recording_observer.received)
+
+    updated = facade.update_priority(ticket.id, "medium")
+
+    assert updated.priority == "MEDIUM"
+    new_events = recording_observer.received[before:]
+    assert not [
+        event
+        for event in new_events
+        if isinstance(event, TicketPriorityChanged)
+    ]
+
+
+def test_facade_update_priority_rejects_invalid_and_missing_ticket(
+    facade, recording_observer
+):
+    ticket = facade.create_ticket(
+        title="Locked profile",
+        description="Account locked after password reset.",
+        category="ACCOUNT",
+        affected_account="user.one",
+        priority="MEDIUM",
+    )
+    before = len(recording_observer.received)
+
+    with pytest.raises(ValidationError):
+        facade.update_priority(ticket.id, "URGENT")
+
+    assert facade.get_ticket(ticket.id).priority == "MEDIUM"
+    assert not [
+        event
+        for event in recording_observer.received[before:]
+        if isinstance(event, TicketPriorityChanged)
+    ]
+
+    with pytest.raises(NotFoundError):
+        facade.update_priority(999999, "HIGH")
