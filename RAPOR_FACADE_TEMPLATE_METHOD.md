@@ -30,6 +30,6 @@ Bu çalışmada mevcut HelpDesk mimarisine birleşik koordinasyon arayüzü olar
 
 ## 7. Doğrulama ve Katkı Özeti
 # Not: Sayılar mevcut depo ve test çıktılarına dayanmaktadır.
-- **Tam test paketi:** `272 passed, 7 skipped` (referans başlangıç değeri `253 passed, 7 skipped` idi).
-- **Odaklı testler (`test_facade.py`, `test_template_method.py`, `test_facade_template_cli.py`):** `14 passed`.
+- **Tam test paketi:** `288 passed, 7 skipped` (referans başlangıç değeri `253 passed, 7 skipped` idi).
+- **Odaklı testler (`test_facade.py`, `test_template_method.py`, `test_facade_template_cli.py`):** `25 passed`.
 - **Git `--all` kümülatif net satırlar:** Omair `5.274`, ABDULAZIZ ALRAAI `2.228`, Abdullrahmaan `2.203`.

@@ -438,7 +438,7 @@ This is the automated test guide. Run everything with:
 pytest
 ```
 
-Last run here: **272 passed, 7 skipped**. The skips are on purpose — they're the
+Last run here: **288 passed, 7 skipped**. The skips are on purpose — they're the
 cells of the state matrix where the transition is allowed, so there's no
 rejection message to check. The manual walkthrough above is the manual test plan.
 
@@ -493,8 +493,8 @@ at M3 completion).
 
 **M4 - Command pattern.** Added the `Command` interface, `CommandInvoker`,
 immutable `CommandRecord` history entries, six concrete ticket commands,
-CLI `[8] History`, and integration tests. The current suite runs **272 passed,
+CLI `[8] History`, and integration tests. The current suite runs **288 passed,
 7 skipped**.
 
 ## Son Durum ve Dogrulama (Gate F)
-HelpDeskFacade ve Observer olay akisi mevcut cekirdek servisler ile CLI katmanina entegre edildi; tests/test_facade.py ve test_facade_template_cli.py kapsamindaki dogrulamalarin ardindan tam test paketi 272 passed, 7 skipped sonucuyla tamamlandi. Depo main dali ile guncel tutulmus olup update_w3.py ve .vscode/update_w3.py yardimci dosyalari surum kontrolu disinda birakilmistir.
+HelpDeskFacade (oncelik guncellemelerinde `TicketPriorityChanged` yayinlama dahil) ve Observer olay akisi mevcut cekirdek servisler ile CLI katmanina entegre edildi; tests/test_facade.py ve test_facade_template_cli.py kapsamindaki dogrulamalarin ardindan tam test paketi 288 passed, 7 skipped sonucuyla tamamlandi. Depo main dali ile guncel tutulmus olup update_w3.py ve .vscode/update_w3.py yardimci dosyalari surum kontrolu disinda birakilmistir.
