@@ -9,10 +9,10 @@ Bu çalışmada mevcut HelpDesk mimarisine birleşik koordinasyon arayüzü olar
 - **Template Method:** Bilet işleme adımlarının (`validate -> classify -> prioritize -> save -> assign -> notify`) sabit sırasını korurken kategoriye özgü kancaları alt sınıflarda ayırmak için seçildi.
 
 ## 3. HelpDesk İçindeki Uygulama Yapısı
-- **Facade:** `src/helpdesk/patterns/facade/helpdesk_facade.py`, `src/helpdesk/patterns/facade/__init__.py` (`process_ticket(ticket_id, processor=None)` ve `update_priority(ticket_id, priority, actor="system")` dahil)
+- **Facade:** `src/helpdesk/patterns/facade/helpdesk_facade.py`, `src/helpdesk/patterns/facade/__init__.py` (`process_ticket(*, title, description, category, priority=None, deadline=None, staff_id=None, auto_assign=True, notify_recipient=None, **category_fields)` ve `update_priority(ticket_id, priority)` dahil)
 - **Observer olayı:** `TicketPriorityChanged` (`src/helpdesk/patterns/observer/events.py`, `frozen=True`)
 - **Template Method:** `TicketProcessor`, `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`, `PROCESSOR_REGISTRY`
-- **Composition root:** `src/helpdesk/main.py` (`ApplicationServices.facade`, `build_services`, `build_application`; `inspect.signature` kontrolleri aktif olarak kullanılmaktadır)
+- **Composition root:** `src/helpdesk/main.py` (`ApplicationServices.facade`, `build_services`, `build_application`; `build_application()` forwards `facade=services.facade` to `ConsoleMenu`; `_build_console_menu` keeps constructor compatibility using `inspect.signature`)
 - **CLI:** `src/helpdesk/cli/menu.py` (`[10] Workflow`, `[11] Priority`)
 
 ## 4. Projedeki Avantajları

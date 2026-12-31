@@ -69,6 +69,14 @@ database file is ignored by Git, so it never ends up in a commit.
   persisted activity log for that ticket when available.
 - **9** configures SMS/Email notification channels (`SMSAdapter` /
   `EmailAdapter`), sends test messages, and prints dispatched notification logs.
+- **10** runs the Template Method workflow through `HelpDeskFacade` for a new
+  ticket: title, description, category, optional priority/deadline, the mandatory
+  category field(s) (component / affected account / asset tag + location), and
+  optional staff id. An empty staff id uses AUTO assignment; it prints the
+  created ticket code, status, priority and assignee.
+- **11** updates an existing ticket's priority through `HelpDeskFacade` using an
+  `HD-<id>` ticket code. It validates the new priority, saves the change, and
+  publishes `TicketPriorityChanged` when the priority actually changes.
 - **0** exits.
 
 Bad input doesn't crash anything. You get a short `Rejected: ...` or a hint and
@@ -151,7 +159,7 @@ tests/          pytest suite
 Domain code never imports the CLI or a service, and the only SQL lives in the
 database/repositories layer.
 
-Here are the seven GoF patterns with their actual roles, so you can see which
+Here are the nine GoF patterns with their actual roles, so you can see which
 class plays which part:
 
 | Pattern | Roles in this project | Files |
@@ -163,6 +171,7 @@ class plays which part:
 | Decorator | Component: `TicketObserver`. Base Decorator: `NotificationDecorator`. Concrete Decorators: `LoggingNotificationDecorator`, `UrgentNotificationDecorator`. The stack is assembled in `build_application()`. | `patterns/decorator/`, `main.py` |
 | Command | Interface: `Command`. Concrete commands: `CreateTicketCommand`, `AssignTicketCommand`, `StartProgressCommand`, `ResolveTicketCommand`, `CloseTicketCommand`, `ReopenTicketCommand`. Invoker: `CommandInvoker`, which records successful executions as immutable `CommandRecord` history entries for CLI `[8] History`. | `patterns/command/`, `cli/menu.py` |
 | Adapter | Target: `NotificationService`. Adapters: `SMSAdapter`, `EmailAdapter`. Adaptees: `LegacySMSClient`, `ExternalEmailClient`. Translates `NotificationService.send(recipient, message)` into provider-specific calls (`dispatch_sms`, `deliver_mail`). | `patterns/adapter/`, `patterns/decorator/notification.py`, `main.py`, `cli/menu.py` |
+| Facade | Unified entry point: `HelpDeskFacade` (`create_ticket`, `process_ticket`, `assign_ticket`, `update_status`, `update_priority`, queries, strategy switching, activity log). Coordinates `TicketService`, `AssignmentService`, `TicketRepository`, `TicketEventPublisher`, `ActivityRepository`, `NotificationService`, and the Template Method processors. Priority changes publish `TicketPriorityChanged`. | `patterns/facade/`, `main.py`, `cli/menu.py` |
 | Template Method | Abstract Class: `TicketProcessor` (`process()` defines `validate -> classify -> prioritize -> save -> assign -> notify`). Concrete Classes: `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`. | `patterns/template_method/`, `patterns/facade/` |
 
 Two things that look like patterns but aren't: `state_for()` in the state module
@@ -447,7 +456,10 @@ rejection message to check. The manual walkthrough above is the manual test plan
 | `test_gui_formatting.py` | GUI table rows, deadline parsing, search and assignee labels. |
 | `test_command.py` | Command interface, concrete ticket commands, invoker history and argument validation. |
 | `test_adapter.py`, `test_cli_command_adapter.py` | Notification adapters, CLI command-history flow and notification-channel integration. |
+| `test_facade.py` | Unified facade lifecycle: create/query, state transitions, assignment/workloads, ordering strategy, priority updates and `TicketPriorityChanged` publication, and error paths. |
 | `test_template_method.py` | `TicketProcessor` ABC, 6-step execution order, `TechnicalTicketProcessor`, `AccountTicketProcessor`, `HardwareTicketProcessor`, validation abort, and service/observer integration. |
+| `test_facade_template_cli.py` | Facade workflow/priority/activity integration, composition-root facade injection, menu startup and shared publisher. |
+| `test_cli_facade_handlers.py` | CLI `[10] Workflow` and `[11] Priority` handlers, category-field prompts, and priority event publication through the handler. |
 | `test_cli_parsing.py`, `test_smoke.py`, `test_exceptions.py` | Menu input, startup and error types. |
 
 GitHub Actions runs the same suite on `windows-latest` with Python 3.13
